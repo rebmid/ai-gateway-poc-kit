@@ -1,5 +1,7 @@
 # v3: LiteLLM in front, Azure AI Gateway as the only path to Foundry
 
+> **Not the shape Acme asked for.** Acme wants a Microsoft gateway at the edge with LiteLLM behind it as an interim (requirements section 5.8 and question 2). This folder does the reverse. See the note at the top of [docs/COST-COVERAGE.md](docs/COST-COVERAGE.md).
+
 This is the architecture recommended by the gap analysis. Acme keeps LiteLLM where its 26 developers connect, so Claude Code, Codex and OpenCode, the session ID header, the tags and the USD 200 per rolling 30 days all stay as they are. Behind LiteLLM, Azure AI Gateway becomes the only way to reach the text models, Foundry loses its keys and its public endpoint, and Azure gets the budgets, tags and alerts it does not have today.
 
 - **Architecture and diagrams:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
