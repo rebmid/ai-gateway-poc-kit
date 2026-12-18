@@ -1,16 +1,16 @@
-# Sample repo walkthrough: contoso-support-tools
+# Sample repo walkthrough: acme-support-tools
 
 ```bash
 # 0. once: create the repo (optionally with a GitHub remote that has the 4 repo variables set)
-demo3-code-provenance/sample-repo/setup-sample-repo.sh ~/demo/contoso-support-tools git@github.com:<org>/contoso-support-tools.git --key copilot-dev-a
-cd ~/demo/contoso-support-tools
+demo3-code-provenance/sample-repo/setup-sample-repo.sh ~/demo/acme-support-tools git@github.com:<org>/acme-support-tools.git --key copilot-dev-a
+cd ~/demo/acme-support-tools
 python -m pytest -q                              # 3 passed: the weekend bug isn't covered yet
 code .                                           # VS Code with GitHub Copilot
 
 # 1. optional marker: start of the AI-assisted work (the hook otherwise uses the previous commit's time)
 <kit>/demo3-code-provenance/bin/ai-session start
 
-# 2. VS Code: Chat > model picker > "gpt-6.1-sol (Contoso AI Gateway)" > Agent mode, and ask:
+# 2. VS Code: Chat > model picker > "gpt-6.1-sol (Enterprise AI Gateway)" > Agent mode, and ask:
 #    "A P2 ticket opened on Friday shows as breached on Saturday. Fix the bug in src/ticket_sla.py
 #     and add a pytest test for a ticket opened on Friday."
 #    Copilot reads the file, edits add_business_days (weekday() < 5), adds a test and offers to run pytest.

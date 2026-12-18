@@ -48,10 +48,10 @@ def tmp_query(text: str) -> str:
 def build(law_id: str) -> dict:
     items = [
         {"type": 1, "name": "intro", "content": {"json":
-            "## Contoso - Azure AI Gateway usage, cost and chargeback\n"
+            "## Azure AI Gateway usage, cost and chargeback\n"
             "Source: AI Gateway OpenTelemetry logs (`OTelLogs`) in Log Analytics. Estimated cost = observed tokens x public "
             "pricing (reconcile with Azure Cost Management). Developers are Entra object IDs (agents, workflows) or GitHub Copilot "
-            "per-developer key names (copilot-<developer>) mapped to names/teams by Contoso. "
+            "per-developer key names (copilot-<developer>) mapped to names/teams by the customer. "
             "Session IDs are joined from logs, never used as metric dimensions."}},
         {"type": 9, "name": "parameters", "content": {"version": "KqlParameterItem/1.0", "parameters": [{
             "id": "6b0f1c2e-0000-4000-8000-000000000001", "version": "KqlParameterItem/1.0", "name": "TimeRange",
@@ -83,7 +83,7 @@ def main() -> int:
             "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
             "contentVersion": "1.0.0.0",
             "parameters": {"serializedData": {"value": json.dumps(wb)}, "sourceId": {"value": law_id},
-                           "workbookDisplayName": {"value": "Contoso - AI Gateway usage, cost and chargeback"}}}, indent=1))
+                           "workbookDisplayName": {"value": "AI Gateway usage, cost and chargeback"}}}, indent=1))
     else:
         print(json.dumps(wb, indent=1))
     return 0

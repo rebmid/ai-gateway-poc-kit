@@ -7,6 +7,6 @@ load_env
 HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$KIT_INFRA_DIR/.work"
 python3 "$HERE/build_workbook.py" --params-file "$KIT_INFRA_DIR/.work/workbook.parameters.json"
-az deployment group create -g "$RESOURCE_GROUP" -n contoso-aigw-workbook -f "$HERE/workbook.bicep" \
+az deployment group create -g "$RESOURCE_GROUP" -n aigw-workbook -f "$HERE/workbook.bicep" \
   -p @"$KIT_INFRA_DIR/.work/workbook.parameters.json" --query properties.outputs.workbookId.value -o tsv
-ok "Workbook deployed: Azure portal > Monitor > Workbooks > 'Contoso - AI Gateway usage, cost and chargeback'"
+ok "Workbook deployed: Azure portal > Monitor > Workbooks > 'AI Gateway usage, cost and chargeback'"

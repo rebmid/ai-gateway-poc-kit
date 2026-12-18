@@ -1,13 +1,13 @@
 [
   {
     "id": "RS-48213",
-    "customer": "Contoso Manufacturing",
+    "customer": "Tailspin Manufacturing",
     "product": "Oracle E-Business Suite 12.2.10",
     "module": "Payables",
     "priority": "P2",
     "opened": "2026-12-09T14:12:00Z",
     "subject": "Invoice validation hangs after quarter-end tax table update",
-    "description": "Since loading the Q4 withholding tax rates, the Invoice Validation concurrent program runs for 3+ hours and never completes for operating unit US-East. Other OUs are fine. No recent patches applied; we are on Contoso support since 2023 and froze the code line at 12.2.10. Need this before the 15th payment run."
+    "description": "Since loading the Q4 withholding tax rates, the Invoice Validation concurrent program runs for 3+ hours and never completes for operating unit US-East. Other OUs are fine. No recent patches applied; we are on Acme support since 2023 and froze the code line at 12.2.10. Need this before the 15th payment run."
   },
   {
     "id": "RS-48227",
@@ -27,6 +27,6 @@
     "priority": "P3",
     "opened": "2026-12-10T09:05:00Z",
     "subject": "Request for virtual patch guidance for newly published TNS listener advisory",
-    "description": "Our auditors flagged a newly published listener vulnerability. We are not taking vendor CPUs. Please confirm whether Contoso Protect virtual patching covers it and what interim configuration hardening you recommend."
+    "description": "Our auditors flagged a newly published listener vulnerability. We are not taking vendor CPUs. Please confirm whether Acme Protect virtual patching covers it and what interim configuration hardening you recommend."
   }
 ]

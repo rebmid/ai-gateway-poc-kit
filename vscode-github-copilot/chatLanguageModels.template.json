@@ -1,13 +1,13 @@
 [
   {
-    "name": "Contoso AI Gateway",
+    "name": "Enterprise AI Gateway",
     "vendor": "customendpoint",
-    "apiKey": "${input:chat.lm.secret.contoso-ai-gateway}",
+    "apiKey": "${input:chat.lm.secret.ai-gateway}",
     "apiType": "responses",
     "models": [
       {
         "id": "gpt-6.1-sol",
-        "name": "gpt-6.1-sol (Contoso AI Gateway)",
+        "name": "gpt-6.1-sol (Enterprise AI Gateway)",
         "url": "https://<gateway-host>/default/models/openai/v1/responses",
         "toolCalling": true,
         "vision": false,

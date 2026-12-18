@@ -11,6 +11,6 @@ appears anywhere. They pick models by **alias**, so a model swap needs no code c
 | `alias_swap.sh` | `swap`, `restore` or `canary` on the `chat` alias with no client change |
 | `negative_test.py` | 401 (no credential), 403 (no role), 403 (role on other aliases only), 200 |
 | `curl_smoke.sh` | The same story in two curl calls (fallback) |
-| `data/` | Contoso-style tickets (Oracle EBS, SAP ECC, Oracle DB), KB articles, entitlements (fictional) |
+| `data/` | Sample support tickets (Oracle EBS, SAP ECC, Oracle DB), KB articles, entitlements (fictional) |
 
 The presenter script is in `../RUNBOOK.md` (Demo 1).

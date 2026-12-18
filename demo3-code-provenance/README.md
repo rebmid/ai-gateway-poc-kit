@@ -1,7 +1,7 @@
 # Demo 3: code provenance (prompt to commit) with GitHub Copilot in VS Code
 
-**Story:** a Contoso developer opens the `contoso-support-tools` repo in VS Code, picks the gateway model
-(`gpt-6.1-sol`, Contoso AI Gateway) in the Copilot Chat model picker and uses **agent mode** to fix a bug in the
+**Story:** a customer developer opens the `acme-support-tools` repo in VS Code, picks the gateway model
+(`gpt-6.1-sol`, Enterprise AI Gateway) in the Copilot Chat model picker and uses **agent mode** to fix a bug in the
 support-ticket SLA module and add a test. Every model call goes through Azure AI Gateway with the developer's own
 runtime key (`copilot-dev-a`). The developer commits and pushes; a GitHub Action posts an AI provenance summary:
 calls, tokens, estimated cost and model for that commit.
@@ -29,11 +29,11 @@ calls, tokens, estimated cost and model for that commit.
 **Approximate: key + time window.** The gateway's telemetry attributes are claims/identity-based: a custom header
 value is not logged as an attribute (the gateway reads `x-ai-session-id` only for session affinity), and VS Code
 can't send a per-session header anyway. So the join counts every call made with that key in the window, including
-another VS Code window or the Copilot CLI using the same key. One key per developer (and per tool if Contoso wants
+another VS Code window or the Copilot CLI using the same key. One key per developer (and per tool if the customer wants
 the split, for example `copilot-dev-a-cli`) keeps it tight.
 
-Exact joins remain available where Contoso controls the client: SDK-built agents and workflows (demos 1–2) send
-`x-ai-session-id` and record `{session id, response id}`, so KQL 04 joins on the response ID. If Contoso needs exact
+Exact joins remain available where the customer controls the client: SDK-built agents and workflows (demos 1–2) send
+`x-ai-session-id` and record `{session id, response id}`, so KQL 04 joins on the response ID. If the customer needs exact
 session joins for Copilot too, APIM can log a request header directly (see `../demo2-policy-cost/apim-equivalent/`).
 
 ## VS Code's own trailer

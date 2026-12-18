@@ -1,4 +1,4 @@
-// Estimated spend by team (allocation key = Entra oid -> team mapping maintained by Contoso; or a cost_center claim).
+// Estimated spend by team (allocation key = Entra oid -> team mapping maintained by the customer; or a cost_center claim).
 // Estimated cost = observed tokens x public pricing. Reconcile totals with Azure Cost Management.
 GatewayCalls(30d)
 | summarize EstCostUsd = round(sum(EstCostUsd), 4), Tokens = sum(InputTokens + OutputTokens), Calls = count(),

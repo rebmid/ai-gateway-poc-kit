@@ -13,7 +13,7 @@ The model calls are real and governed (key, token limit, daily budget, telemetry
 the simulator then applies a known-good patch to the sample repo instead of trusting free-form model output, and
 writes a suggested commit message with "Co-authored-by: Copilot" (what git.addAICoAuthor=chatAndAgent would add).
 
-  cd ~/demo/contoso-support-tools
+  cd ~/demo/acme-support-tools
   <kit>/demo3-code-provenance/bin/ai-session start
   python <kit>/demo3-code-provenance/copilot_traffic_simulator.py            # key from git config ai.gatewayKeyName
   git add -A && git commit -F .git/ai-suggested-commit-msg.txt && git log -1
@@ -34,7 +34,7 @@ TARGET = pathlib.Path("src/ticket_sla.py")
 TEST = pathlib.Path("tests/test_ticket_sla_weekends.py")
 CO_AUTHOR = "Co-authored-by: Copilot <copilot@github.com>"
 
-FIXED_SOURCE = '''"""SLA due dates for Contoso support tickets (demo code; fictional SLA rules)."""
+FIXED_SOURCE = '''"""SLA due dates for Acme support tickets (demo code; fictional SLA rules)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta

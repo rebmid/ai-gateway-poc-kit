@@ -2,9 +2,9 @@
 # Application Insights, agent identity), then the postprovision hook configures the gateway with the CLI
 # (import, aliases, telemetry claims, identities, RBAC, policies).
 # VERIFY: run `az bicep build -f infra/main.bicep` once; the aigateways resource schema is new (API 2026-11-01).
-name: contoso-ai-gateway-demo-kit
+name: ai-gateway-demo-kit
 metadata:
-  template: contoso-ai-gateway-demo-kit@0.1.0
+  template: ai-gateway-demo-kit@0.1.0
 infra:
   provider: bicep
   path: infra

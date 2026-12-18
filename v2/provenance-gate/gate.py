@@ -1,6 +1,6 @@
 """Fail-closed AI provenance gate.
 
-Contoso's requirement (AI Gateway requirements doc, row 24): "the gate fails closed if a model is not on the approved
+The customer's requirement (AI Gateway requirements doc, row 24): "the gate fails closed if a model is not on the approved
 list or if the trailer is missing". The demo kit's report only reports: it skips commits with no trailers and always
 posts a success status. This gate decides.
 

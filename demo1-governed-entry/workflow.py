@@ -1,4 +1,4 @@
-"""Contoso ticket WORKFLOW: summarize -> classify -> draft reply, three model calls through ONE governed endpoint.
+"""Support ticket WORKFLOW: summarize -> classify -> draft reply, three model calls through ONE governed endpoint.
 
 Each step picks a gateway alias (fast vs premium), not a deployment. Identity is Entra ID (keyless).
 After the alias swap (alias_swap.sh) the same command shows a different "served by" model with zero code change.
@@ -21,11 +21,11 @@ DATA = pathlib.Path(__file__).parent / "data"
 TICKETS = {t["id"]: t for t in json.loads((DATA / "tickets.json").read_text())}
 
 STEPS = [
-    ("summarize", "Summarize this support ticket in 3 bullet points for a Contoso engineer:\n{ticket}"),
+    ("summarize", "Summarize this support ticket in 3 bullet points for an Acme engineer:\n{ticket}"),
     ("classify", "Classify the ticket. Reply with JSON only: {{\"product_family\": \"Oracle|SAP|Other\", "
                  "\"category\": \"performance|functional|security|other\", \"severity\": \"P1|P2|P3|P4\", "
                  "\"needs_escalation\": true|false}}.\nTicket summary:\n{summary}"),
-    ("draft", "Draft a short, empathetic first reply to the customer (max 120 words) from Contoso support. "
+    ("draft", "Draft a short, empathetic first reply to the customer (max 120 words) from Acme support. "
               "Acknowledge impact, state next steps and the SLA commitment. Classification: {classification}\n"
               "Summary:\n{summary}"),
 ]

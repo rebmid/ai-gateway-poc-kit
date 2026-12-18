@@ -31,7 +31,7 @@ def ticket_tool(ticket_id: Annotated[str, "Ticket ID such as RS-48213"]) -> str:
 
 
 def kb_tool(product: Annotated[str, "Product name"], keywords: Annotated[list[str], "Search keywords"]) -> str:
-    """Search Contoso knowledge articles."""
+    """Search Acme knowledge articles."""
     return json.dumps(search_kb(product, keywords))
 
 
@@ -51,7 +51,7 @@ async def run(ticket: str, identity: str, alias: str, session_id: str | None) ->
         api_key=aigw.get_token(identity),             # Entra token, sent as Authorization: Bearer
         default_headers=aigw.session_headers(session_id, client_app="support-agent-maf"),
     )
-    agent = Agent(client=client, name="contoso-support-agent", instructions=INSTRUCTIONS,
+    agent = Agent(client=client, name="acme-support-agent", instructions=INSTRUCTIONS,
                   tools=[ticket_tool, kb_tool, entitlement_tool])
     result = await agent.run(f"Triage ticket {ticket}.")
     print(result.text)

@@ -2,17 +2,17 @@
   "inputs": [
     {
       "type": "promptString",
-      "id": "contoso-ai-gateway-key",
+      "id": "ai-gateway-key",
       "description": "Azure AI Gateway runtime key (your copilot-<developer> key)",
       "password": true
     }
   ],
   "servers": {
-    "contoso-learn": {
+    "learn": {
       "type": "http",
       "url": "https://<gateway-host>/default/toolservers/learn/mcp",
       "headers": {
-        "Authorization": "Bearer ${input:contoso-ai-gateway-key}",
+        "Authorization": "Bearer ${input:ai-gateway-key}",
         "x-ai-client": "vscode-github-copilot"
       }
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Create the demo repository "contoso-support-tools": a support-ticket SLA module with a deliberate bug, a test suite,
+# Create the demo repository "acme-support-tools": a support-ticket SLA module with a deliberate bug, a test suite,
 # the pilot VS Code settings (git.addAICoAuthor), the provenance hooks and the GitHub workflow.
-#   ./setup-sample-repo.sh ~/demo/contoso-support-tools [git@github.com:<org>/contoso-support-tools.git] [--key copilot-dev-a]
+#   ./setup-sample-repo.sh ~/demo/acme-support-tools [git@github.com:<org>/acme-support-tools.git] [--key copilot-dev-a]
 set -euo pipefail
 DEST="${1:?usage: setup-sample-repo.sh <dest-dir> [remote-url] [--key copilot-<developer>]}"; shift
 REMOTE=""; KEY="copilot-dev-a"
@@ -27,7 +27,7 @@ cd "$DEST"
 : > src/__init__.py
 : > tests/__init__.py
 cat > src/ticket_sla.py <<'PYEOF'
-"""SLA due dates for Contoso support tickets (demo code; fictional SLA rules)."""
+"""SLA due dates for Acme support tickets (demo code; fictional SLA rules)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -81,7 +81,7 @@ def test_breach_after_due_time():
     assert is_breached(datetime(2026, 12, 7, 10, 0), "P2", datetime(2026, 12, 8, 10, 1))
 PYEOF
 cat > README.md <<'MDEOF'
-# contoso-support-tools (demo)
+# acme-support-tools (demo)
 
 Support-ticket SLA helpers, used to demonstrate prompt-to-commit AI provenance with GitHub Copilot in VS Code on
 Azure AI Gateway:
@@ -118,7 +118,7 @@ if [[ -n "$REMOTE" ]]; then git remote get-url origin >/dev/null 2>&1 || git rem
 cat <<EOT
 Sample repo ready at $DEST (key name $KEY, gateway $GATEWAY_LABEL; the key secret lives only in VS Code)
 Next:
-  cd $DEST && code .                         # pick gpt-6.1-sol (Contoso AI Gateway) in the Chat model picker
+  cd $DEST && code .                         # pick gpt-6.1-sol (Enterprise AI Gateway) in the Chat model picker
   $D3/bin/ai-session start                    # optional marker: precise window start
   # Agent mode: "A P2 ticket opened on Friday shows as breached on Saturday. Fix the bug in src/ticket_sla.py
   #              and add a pytest test for a ticket opened on Friday."

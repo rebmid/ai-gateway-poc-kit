@@ -7,7 +7,7 @@
   and total retention (analytics plus long-term) up to 12 years. Seven years is 2555 days, so it fits.
   Run it AFTER the first telemetry has arrived, because the OTel tables are created by the data. The archive in
   Blob storage (foundation.bicep) is the write-once copy; its retention policy is created Unlocked and should be
-  locked only after Contoso's Legal team decides, because locking cannot be undone.
+  locked only after the customer's Legal team decides, because locking cannot be undone.
 
 .EXAMPLE
   ./set-evidence-retention.ps1 -ResourceGroup rg-poc-aigw -WorkspaceName law-poc-abc123

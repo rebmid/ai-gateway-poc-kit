@@ -9,11 +9,11 @@ param model2Name string
 param model2Version string
 param model2Capacity int
 
-var gatewayName = 'contoso-aigw-${suffix}'
-var foundryName = 'contosofoundry${suffix}'
+var gatewayName = 'aigw-${suffix}'
+var foundryName = 'demofoundry${suffix}'
 
 resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: 'contoso-law-${suffix}'
+  name: 'law-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -23,7 +23,7 @@ resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 }
 
 resource appi 'Microsoft.Insights/components@2020-02-02' = {
-  name: 'contoso-appi-${suffix}'
+  name: 'appi-${suffix}'
   location: location
   kind: 'web'
   tags: tags
@@ -34,7 +34,7 @@ resource appi 'Microsoft.Insights/components@2020-02-02' = {
 }
 
 resource agentIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
-  name: 'id-contoso-support-agent'
+  name: 'id-acme-support-agent'
   location: location
   tags: tags
 }

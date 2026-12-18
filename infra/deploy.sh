@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end deployment of the Contoso AI gateway demo environment.
+# End-to-end deployment of the AI gateway demo environment.
 # Idempotent: re-running skips what exists and re-applies configuration.
 #
 #   ./infra/deploy.sh                    # everything

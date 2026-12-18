@@ -1,6 +1,6 @@
-# Contoso – Session 2 presenter runbook: Azure AI Gateway demos
+# Session 2 presenter runbook: Azure AI Gateway demos
 
-**Presenter:** Wael Kdouh (Microsoft CSA) · **Audience:** Contoso platform, security, FinOps and delivery
+**Presenter:** Wael Kdouh (Microsoft CSA) · **Audience:** the customer platform, security, FinOps and delivery
 engineers (some joining for the first time) · **Follows:** 19 Nov session (APIM AI gateway policies, module 8)
 
 The three demos map 1:1 to the agenda:
@@ -27,11 +27,11 @@ keys **copilot-dev-a**, **copilot-dev-b**, **copilot-lead-c**, and sends `x-ai-c
 | Screen | Content |
 |---|---|
 | Terminal 1 (`kit/`) | Demo 1 and demo 2 commands (font 18+, dark theme, `export PS1='$ '`) |
-| VS Code (`~/demo/contoso-support-tools`) | Demo 3: GitHub Copilot Chat panel (Agent mode, model **gpt-6.1-sol (Contoso AI Gateway)**), Source Control, integrated terminal |
+| VS Code (`~/demo/acme-support-tools`) | Demo 3: GitHub Copilot Chat panel (Agent mode, model **gpt-6.1-sol (Enterprise AI Gateway)**), Source Control, integrated terminal |
 | Browser tab A | AI Gateway portal https://ai.gateway.azure.com → your gateway → **Models** (aliases), **Policies**, **Access** (API keys), **Monitoring** |
 | Browser tab B | Azure portal → Log Analytics workspace → Logs, with queries 01–07 pasted in tabs (`python shared/kql_runner.py <file> --print`) |
-| Browser tab C | Azure portal → Monitor → Workbooks → *Contoso - AI Gateway usage, cost and chargeback* |
-| Browser tab D | GitHub → `contoso-support-tools` → Actions, and an open PR from the rehearsal |
+| Browser tab C | Azure portal → Monitor → Workbooks → *AI Gateway usage, cost and chargeback* |
+| Browser tab D | GitHub → `acme-support-tools` → Actions, and an open PR from the rehearsal |
 
 Before each demo, `source` nothing. All scripts read `infra/.env`, `.env.generated` and `.secrets.env` themselves.
 Activate the Python venv in the terminals: `source .venv/bin/activate`.
@@ -51,8 +51,8 @@ Activate the Python venv in the terminals: `source .venv/bin/activate`.
       Models › Add Models › Custom Endpoint** with the printed URL, model `gpt-6.1-sol`, API Responses. Paste the
       `copilot-dev-a` secret when asked (it's `AIGW_KEY_COPILOT_DEV_A` in `infra/.secrets.env`; don't show that file).
       Add the `requestHeaders` block to `chatLanguageModels.json`. One Ask prompt returns an answer (V14, V15).
-- [ ] Sample repo created: `demo3-code-provenance/sample-repo/setup-sample-repo.sh ~/demo/contoso-support-tools <remote> --key copilot-dev-a`.
-      Repo variables set (`./infra/setup-github-oidc.sh <org>/contoso-support-tools`). One full rehearsal (agent mode,
+- [ ] Sample repo created: `demo3-code-provenance/sample-repo/setup-sample-repo.sh ~/demo/acme-support-tools <remote> --key copilot-dev-a`.
+      Repo variables set (`./infra/setup-github-oidc.sh <org>/acme-support-tools`). One full rehearsal (agent mode,
       commit, push, PR) gave a green **ai-provenance** status. Keep that PR open as the backup for step 7.
 - [ ] Full rehearsal of demos 1–3, then `./demo2-policy-cost/policies/reset-demo-counters.sh` and `alias_swap.sh restore`.
 - [ ] **Record the fallback** (OBS or asciinema) for each demo, and screenshot: workbook, KQL 03 result (with Copilot
@@ -71,9 +71,9 @@ Activate the Python venv in the terminals: `source .venv/bin/activate`.
       ingestion takes 3–5 min).
 - [ ] `python shared/kql_runner.py demo2-policy-cost/kql/06-preflight-price-and-claims.kql`: rows with `WithOid > 0`,
       `WithCost > 0`, `PriceMissing = 0`, and `WithKey > 0` for the Copilot model (V16, V26).
-- [ ] VS Code: model picker shows **gpt-6.1-sol (Contoso AI Gateway)**; one Ask prompt answers; key `copilot-dev-a` is
+- [ ] VS Code: model picker shows **gpt-6.1-sol (Enterprise AI Gateway)**; one Ask prompt answers; key `copilot-dev-a` is
       active (not suspended) and its daily budget isn't spent.
-- [ ] Demo 3 repo clean: `git -C ~/demo/contoso-support-tools status` is clean, the bug is present
+- [ ] Demo 3 repo clean: `git -C ~/demo/acme-support-tools status` is clean, the bug is present
       (`grep -n "weekday() < 6" src/ticket_sla.py`; reset: `git reset --hard <initial-commit>`), no active session
       (`ai-session status`), `git config ai.gatewayKeyName` prints `copilot-dev-a`.
 - [ ] Close Teams/Outlook notifications. Set terminal and VS Code font size 18+. Open the browser tabs.
@@ -85,7 +85,7 @@ Activate the Python venv in the terminals: `source .venv/bin/activate`.
 **Goal:** agents and AI workflows reach Foundry models through **one endpoint** with **Entra ID only**, so there
 are no keys in code or config. Models are chosen by **alias**, and access is decided by **RBAC per alias**.
 
-**Story line:** "On 19 November we governed one API in APIM. Contoso will have many agents, workflows and coding
+**Story line:** "On 19 November we governed one API in APIM. The customer will have many agents, workflows and coding
 assistants. Each would otherwise wire its own keys to its own deployments. Today every one of them talks to one
 URL, proves who it is with Entra ID, and asks for a *capability* (an alias), not a deployment. GitHub Copilot in
 VS Code uses the same URL with a per-developer key; that's demo 3."
@@ -104,7 +104,7 @@ VS Code uses the same URL with a per-developer key; that's demo 3."
 **Talking points:** runtime roles: **AI Gateway User** (models + tools), **AI Gateway Models User**,
 **AI Gateway Tools User**. Scopes: all assets (`/workspaces/default`), one alias, or one MCP server. Control-plane
 roles (AI Gateway Developer/Contributor) grant no runtime access. The agent's managed identity
-(`id-contoso-support-agent`) has the role on `chat` only, which is the hosted-agent pattern. Foundry hosted agents
+(`id-acme-support-agent`) has the role on `chat` only, which is the hosted-agent pattern. Foundry hosted agents
 get an Entra Agent ID (lab 16).
 
 **Troubleshooting**
@@ -179,15 +179,15 @@ a mini model."
 Every model call goes through Azure AI Gateway on the developer's own key. The commit carries provenance trailers,
 and CI turns them into "AI provenance: N calls, X tokens, $Y, model", labelled **approximate: key + time window**.
 
-**Story line:** "Contoso's developers already live in VS Code with GitHub Copilot. Contoso asked: can that traffic go
+**Story line:** "The customer's developers already live in VS Code with GitHub Copilot. The customer asked: can that traffic go
 through the same governed door, with a budget per developer, and when code lands in a customer fix, can we see which
 AI activity produced it and what it cost? Copilot lets us bring our own model endpoint, so we point it at the
 gateway. No prompt text is stored."
 
-| Step | Say | Do (VS Code in `~/demo/contoso-support-tools`, terminal in the same folder) | Audience sees |
+| Step | Say | Do (VS Code in `~/demo/acme-support-tools`, terminal in the same folder) | Audience sees |
 |---|---|---|---|
-| 1 | "Copilot, pointed at our gateway." | Command Palette › **Chat: Manage Language Models**. Show the **Contoso AI Gateway** group (added at T-24h; walk through Add Models › Custom Endpoint fields without saving). Open `chatLanguageModels.json`. | URL `https://<gw>/default/models/openai/v1/responses`, model `gpt-6.1-sol`, API Responses, `"apiKey": "${input:chat.lm.secret…}"` (VS Code holds the key, the file doesn't), `requestHeaders: x-ai-client: vscode-github-copilot` |
-| 2 | "Pick the model like any other." | Chat panel → model picker → **gpt-6.1-sol (Contoso AI Gateway)** → **Agent** mode. Show `.vscode/settings.json`. | The gateway model in Copilot's picker; `"git.addAICoAuthor": "chatAndAgent"` (pilot repo only) |
+| 1 | "Copilot, pointed at our gateway." | Command Palette › **Chat: Manage Language Models**. Show the **Enterprise AI Gateway** group (added at T-24h; walk through Add Models › Custom Endpoint fields without saving). Open `chatLanguageModels.json`. | URL `https://<gw>/default/models/openai/v1/responses`, model `gpt-6.1-sol`, API Responses, `"apiKey": "${input:chat.lm.secret…}"` (VS Code holds the key, the file doesn't), `requestHeaders: x-ai-client: vscode-github-copilot` |
+| 2 | "Pick the model like any other." | Chat panel → model picker → **gpt-6.1-sol (Enterprise AI Gateway)** → **Agent** mode. Show `.vscode/settings.json`. | The gateway model in Copilot's picker; `"git.addAICoAuthor": "chatAndAgent"` (pilot repo only) |
 | 3 | "A real bug in our support-ticket SLA helper." | `cat src/ticket_sla.py` and `python -m pytest -q` in the terminal | `weekday() < 6`; 3 tests pass, the weekend case isn't tested |
 | 4 | "Mark the start of AI-assisted work (optional)." | `<kit>/demo3-code-provenance/bin/ai-session start` | Session ID, start time, **key copilot-dev-a** (the name, never the secret) |
 | 5 | **Aha #1:** "Agent mode, through the gateway." | Agent prompt: *"A P2 ticket opened on Friday shows as breached on Saturday. Fix the bug in src/ticket_sla.py and add a pytest test for a ticket opened on Friday."* Approve the edit and the test run. | Copilot reads the file, changes `< 6` to `< 5`, adds a Friday test, runs pytest: all pass. Tab A **Monitoring**: requests under key `copilot-dev-a` |
@@ -212,8 +212,8 @@ key, `x-ai-client: vscode-github-copilot` and Copilot-sized prompts, then a know
   are claims/identity-based; a custom header value isn't logged as an attribute (the gateway reads
   `x-ai-session-id` only for session affinity), and VS Code can't send a per-session header anyway. One key per
   developer (and per tool if needed) keeps it tight.
-- Exact session joins remain available where Contoso controls the client: SDK-built agents and workflows (demos 1–2)
-  send `x-ai-session-id` and record response IDs. APIM can log a request header directly if Contoso needs exact joins
+- Exact session joins remain available where the customer controls the client: SDK-built agents and workflows (demos 1–2)
+  send `x-ai-session-id` and record response IDs. APIM can log a request header directly if the customer needs exact joins
   for Copilot too.
 - `Co-authored-by: Copilot` is VS Code's own, opt-in signal (`git.addAICoAuthor`, default off since 1.119). Useful,
   not proof; the exact text may change (V18).
@@ -243,13 +243,13 @@ key, `x-ai-client: vscode-github-copilot` and Copilot-sized prompts, then a know
 
 Agenda line: **Per-developer budgets; GitHub Copilot in VS Code on the gateway**
 
-| Contoso question | Answer to give | Show |
+| Customer question | Answer to give | Show |
 |---|---|---|
 | Per-developer budgets? | Yes: cost limit at **gateway scope** with Identity counting gives one budget per developer across all models. Overrides go per developer (tid+oid), per app (`appid`) or per runtime key; each Copilot key (`copilot-<developer>`) has its own daily budget and token limit. Team **pooled** budgets aren't native: use a team key or a per-team alias, and report team totals in KQL. | `production-per-developer-budget.json`, `new-developer-key.sh`, KQL 02/03/07 |
 | Can our VS Code Copilot use the gateway? | Yes, documented in Azure AI Gateway lab 24: Copilot BYOK **Custom Endpoint**, Responses API, URL `…/default/models/openai/v1/responses`, model `gpt-6.1-sol`, one runtime key per developer. Chat and agent mode work. On Copilot Business/Enterprise an admin must allow custom models first. Copilot never sees a Foundry credential. | `vscode-github-copilot/README.md`, demo 3 |
 | What about inline completions? | They don't go through the gateway: inline suggestions/completions, semantic search and embeddings still use GitHub's service. They stay governed by GitHub Copilot Business/Enterprise policies and usage metrics. The gateway governs chat and agent traffic, where the large prompts and most of the cost are. | `vscode-github-copilot/README.md` (scope table) |
 | Per-developer or central config? | **Per-developer keys** (this kit): attribution, budgets, suspend one developer, commit provenance per developer; 5-minute setup per developer. **Enterprise BYOK** (GitHub enterprise › AI controls › Copilot › Custom models, OpenAI Compatible provider; public preview): central rollout, but one key per organization, so attribution and budgets are org-level. Reference implementation: microsoft/GitHub-Copilot-BYOK-with-APIM. Recommendation: per-developer keys for the PoC, revisit enterprise BYOK at GA. | `vscode-github-copilot/README.md` (decision table) |
-| Can we get exact session-level joins? | Not for VS Code today: the commit-to-calls join is **approximate (key + time window)**, because the gateway's telemetry attributes are claims/identity-based and VS Code can't send a per-session header. Exact joins exist for SDK-built agents/workflows (session header + response ID, KQL 04). If Contoso needs exact joins for Copilot, APIM can log a request header directly; we'll also raise a feature request for header-sourced attributes (OI-09). | demo 3 README, `apim-equivalent/` |
+| Can we get exact session-level joins? | Not for VS Code today: the commit-to-calls join is **approximate (key + time window)**, because the gateway's telemetry attributes are claims/identity-based and VS Code can't send a per-session header. Exact joins exist for SDK-built agents/workflows (session header + response ID, KQL 04). If the customer needs exact joins for Copilot, APIM can log a request header directly; we'll also raise a feature request for header-sourced attributes (OI-09). | demo 3 README, `apim-equivalent/` |
 | Do we need APIM too? | Keep APIM for the API estate. Use Azure AI Gateway for model and MCP traffic, including Copilot chat/agent ($ budgets, aliases, MCP federation, OTel). Note the AIGateway-SKU migration deadline of 15 Jan 2027. | `docs/APIM-vs-AI-Gateway.md` |
 | Private networking? | Inbound private endpoint + outbound VNet integration to private Foundry (lab 18). PoC week 3. | PoC TC-22 |
 
@@ -286,7 +286,7 @@ in the code. Each has a fallback, so none blocks the demo.
 | V9 | Inference records = OTelLogs rows with `gen_ai.request.model`; usage keys `azure.ai_gateway.client.usage.prompt_tokens/completion_tokens`, and which names the gateway writes for Responses API calls (`input_tokens/output_tokens` fallback in the KQL). **Checked 15 Dec 2026:** streamed calls (every VS Code Copilot call) carry `azure.ai_gateway.client.token.cost` but no usage attributes, in OTelLogs and OTelSpans | `_gateway_calls.kql`, demo 3 KQL | `OTelLogs \| where Attributes["gen_ai.request.model"] == "gpt-6.1-sol" \| take 5 \| project Attributes` | The KQL flags such calls (`TokensReported`); reports show tokens as **n/a** (or ≥ when partial) with a `TokenNote`. Cost and call counts are complete: present Copilot spend in dollars |
 | V10 | Response header names for remaining tokens, remaining budget and per-call estimated cost | `loadgen.py` prints whatever is returned | Look at a 200 / 429 / 403 in `loadgen.py` output | None needed (script doesn't assume names) |
 | V11 | Entra scope for a signed-in user via `DefaultAzureCredential` (`/Data.All` first, then `/.default`) and that the token is accepted | `shared/aigw.py` | Run `agent.py` as presenter | Set `AIGW_TOKEN_SCOPE` in `infra/.env` to force a scope |
-| V12 | Custom models are allowed for Contoso's (and the presenter's) Copilot org/enterprise: the **Bring Your Own Language Model Key in VS Code** policy | GitHub org/enterprise settings | Custom Endpoint appears under Manage Language Models › Add Models | Simulator fallback for the demo; OI-05 for the PoC |
+| V12 | Custom models are allowed for the customer's (and the presenter's) Copilot org/enterprise: the **Bring Your Own Language Model Key in VS Code** policy | GitHub org/enterprise settings | Custom Endpoint appears under Manage Language Models › Add Models | Simulator fallback for the demo; OI-05 for the PoC |
 | V13 | VS Code + GitHub Copilot version on the presenter and pilot laptops (lab 24 tested 1.143) supports Custom Endpoint with `apiType: responses`, and a pasted `chatLanguageModels.json` entry with a `${input:chat.lm.secret…}` reference prompts for the key | `vscode-github-copilot/` | Help › About; add the model through the UI | Add the model through the UI only (VS Code writes the JSON) |
 | V14 | The full `/responses` URL works from VS Code (chat and agent mode, streaming, tool calls) with model `gpt-6.1-sol` typed by hand | `chatLanguageModels.template.json` | One Ask and one Agent prompt | Simulator fallback; check the URL ends in `/responses` |
 | V15 | `requestHeaders` (`x-ai-client: vscode-github-copilot`) is sent by VS Code, and whether the gateway records it anywhere (expected: not as a telemetry attribute) | `chatLanguageModels.template.json`, KQL `Client` column | Point the endpoint at a request inspector once, or check OTelSpans attributes | Client is derived from the key name (`copilot-*`), which the KQL already does |

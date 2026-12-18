@@ -1,4 +1,4 @@
-// azd entry point (subscription scope): resource group + core resources for the Contoso AI gateway demo.
+// azd entry point (subscription scope): resource group + core resources for the AI gateway demo.
 // Gateway configuration that has no stable Bicep schema in this kit (provider import, aliases, policies, RBAC,
 // telemetry claims) is applied by the postprovision hook with the documented az aigateway commands.
 // VERIFY: compile with `az bicep build -f infra/main.bicep` before the session; the aigateways schema is new.
@@ -6,7 +6,7 @@ targetScope = 'subscription'
 
 @minLength(1)
 @maxLength(20)
-@description('azd environment name, e.g. contoso-demo')
+@description('azd environment name, e.g. demo')
 param environmentName string
 
 @description('Region with Azure AI Gateway and the models, e.g. eastus2 or swedencentral')
@@ -21,7 +21,7 @@ param model2Version string = ''
 param model2Capacity int = 50
 
 var suffix = take(uniqueString(subscription().id, environmentName), 5)
-var tags = { 'azd-env-name': environmentName, purpose: 'contoso-ai-gateway-demo' }
+var tags = { 'azd-env-name': environmentName, purpose: 'ai-gateway-demo' }
 
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: 'rg-${environmentName}'
@@ -31,7 +31,7 @@ resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
 
 module core 'resources.bicep' = {
   scope: rg
-  name: 'contoso-aigw-core'
+  name: 'aigw-core'
   params: {
     location: location
     suffix: suffix

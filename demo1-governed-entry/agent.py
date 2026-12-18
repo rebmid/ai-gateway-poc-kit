@@ -1,4 +1,4 @@
-"""Contoso support triage AGENT: tool-calling loop through the governed AI Gateway endpoint (keyless).
+"""Acme support triage AGENT: tool-calling loop through the governed AI Gateway endpoint (keyless).
 
 The agent reads a ticket, searches the knowledge base, checks the customer's entitlement and proposes next steps.
 Every model call goes to ONE endpoint ({gateway}/default/models/openai/v1) with an Entra token; the model is chosen
@@ -42,7 +42,7 @@ def check_entitlement(customer: str) -> dict:
 TOOLS = [
     {"type": "function", "function": {"name": "get_ticket", "description": "Read a support ticket by ID.",
         "parameters": {"type": "object", "properties": {"ticket_id": {"type": "string"}}, "required": ["ticket_id"]}}},
-    {"type": "function", "function": {"name": "search_kb", "description": "Search Contoso knowledge articles.",
+    {"type": "function", "function": {"name": "search_kb", "description": "Search Acme knowledge articles.",
         "parameters": {"type": "object", "properties": {"product": {"type": "string"},
                        "keywords": {"type": "array", "items": {"type": "string"}}}, "required": ["product", "keywords"]}}},
     {"type": "function", "function": {"name": "check_entitlement", "description": "Get the customer's support tier and SLA.",
@@ -51,7 +51,7 @@ TOOLS = [
 IMPL = {"get_ticket": get_ticket, "search_kb": search_kb, "check_entitlement": check_entitlement}
 
 INSTRUCTIONS = (
-    "You are a Contoso third-party support engineer for Oracle and SAP. Use the tools to read the ticket, "
+    "You are an Acme third-party support engineer for Oracle and SAP. Use the tools to read the ticket, "
     "find relevant knowledge articles and check the customer's entitlement. Then answer with: severity assessment, "
     "likely root cause, next three actions, and the SLA clock. Be concise (under 180 words). Never invent KB IDs."
 )

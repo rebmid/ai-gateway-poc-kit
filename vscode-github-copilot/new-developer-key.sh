@@ -13,7 +13,7 @@
 #   copilot-daily-budget costLimit   COPILOT_DAILY_BUDGET_USD per UTC day per caller, with per-key overrides
 # Handing the secret to the developer: an admin reads it once with
 #   az aigateway api-key list-secrets -g <rg> --gateway-name <gw> -n <key>
-# and shares it through Contoso's password manager or Key Vault. The developer pastes it into VS Code, which stores it.
+# and shares it through the customer's password manager or Key Vault. The developer pastes it into VS Code, which stores it.
 set -euo pipefail
 source "$(cd "$(dirname "$0")/../infra" && pwd)/lib.sh"
 require az jq
