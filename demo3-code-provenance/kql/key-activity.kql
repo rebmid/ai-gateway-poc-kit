@@ -1,0 +1,30 @@
+// "The other way": start from the gateway and find the commits. Activity of one developer key in 10-minute bins
+// with a client breakdown; provenance_report.py --reverse puts the matching commits (AI-Window-* trailers) next
+// to each bin. Self-contained (no prelude).
+// Placeholders (double braces) filled by provenance_report.py: KEY_NAME (e.g. copilot-dev-a), LOOKBACK (e.g. 24h).
+let KeyName = "{{KEY_NAME}}";
+OTelLogs
+| where TimeGenerated > ago({{LOOKBACK}})
+| where isnotempty(tostring(Attributes["gen_ai.request.model"]))
+| where tostring(Attributes["gen_ai.operation.name"]) != "execute_tool"
+| extend A = Attributes
+| extend ApiKeyName   = tostring(split(tostring(A["azure.ai_gateway.api_key_id"]), "/")[-1]),
+         ServedModel  = tostring(A["gen_ai.response.model"]),
+         Status       = toint(A["http.response.status_code"]),
+         InputTokens  = coalesce(tolong(A["azure.ai_gateway.client.usage.prompt_tokens"]), tolong(A["azure.ai_gateway.client.usage.input_tokens"]), 0),
+         OutputTokens = coalesce(tolong(A["azure.ai_gateway.client.usage.completion_tokens"]), tolong(A["azure.ai_gateway.client.usage.output_tokens"]), 0),
+         EstCostUsd   = coalesce(todouble(A["azure.ai_gateway.client.token.cost"]), 0.0),
+         TokensReported = isnotnull(tolong(A["azure.ai_gateway.client.usage.prompt_tokens"]))
+                          or isnotnull(tolong(A["azure.ai_gateway.client.usage.input_tokens"]))
+| where ApiKeyName == KeyName
+| extend Client = case(ApiKeyName startswith "copilot-" and ApiKeyName endswith "-cli", "GitHub Copilot CLI",
+                       ApiKeyName startswith "copilot-", "GitHub Copilot (VS Code)", "Other API key")
+// Streamed calls (all VS Code Copilot calls) report cost but no tokens: Tokens is null (n/a) when no successful call
+// in the bin reported tokens.
+| summarize Calls = count(), Errors = countif(Status >= 400), Tokens = sum(InputTokens + OutputTokens),
+            EstCostUsd = round(sum(EstCostUsd), 4), Models = make_set_if(ServedModel, isnotempty(ServedModel), 5),
+            FirstCall = min(TimeGenerated), LastCall = max(TimeGenerated),
+            OkCalls = countif(Status < 400), NoTokenCalls = countif(Status < 400 and not(TokensReported))
+          by Bin = bin(TimeGenerated, 10m), Client
+| extend Tokens = iff(OkCalls > 0 and NoTokenCalls == OkCalls, long(null), Tokens)
+| order by Bin desc

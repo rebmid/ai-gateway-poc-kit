@@ -1,0 +1,14 @@
+// Chargeback table: one row per developer per client per day (UTC), ready to export to CSV/Excel or Power BI.
+// GitHub Copilot spend (VS Code, per-developer keys on gpt-6.1-sol) appears next to the support triage agent and the
+// workflows (Entra ID on gpt-5-mini), so finance sees both in one table.
+GatewayCalls(31d)
+| summarize Calls = count(), Throttled429 = countif(Status == 429), Blocked403 = countif(Status == 403),
+            InputTokens = sum(InputTokens), OutputTokens = sum(OutputTokens),
+            EstCostUsd = round(sum(EstCostUsd), 4), Models = make_set(ServedModel, 5),
+            OkCalls = countif(Status < 400), NoTokenCalls = countif(Status < 400 and not(TokensReported))
+          by Day = startofday(TimeGenerated), Developer, Team, Client
+| extend NoTokens = OkCalls > 0 and NoTokenCalls == OkCalls
+| extend InputTokens = iff(NoTokens, long(null), InputTokens), OutputTokens = iff(NoTokens, long(null), OutputTokens),
+         TokenNote = TokenNote(OkCalls, NoTokenCalls)
+| project-away OkCalls, NoTokenCalls, NoTokens
+| order by Day desc, EstCostUsd desc

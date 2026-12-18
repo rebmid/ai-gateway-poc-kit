@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# ai-session: a start/stop marker for an AI-assisted work session in this repository. It launches nothing: you keep
+# working in VS Code with GitHub Copilot as usual. The marker gives the next commit a precise time window, which the
+# provenance report joins to gateway calls made with your key (approximate: key + time window).
+#
+#   ai-session start [--key copilot-dev-a] [--client vscode-github-copilot]
+#   ai-session stop
+#   ai-session status
+#
+# Writes .git/ai-session.json (inside .git, never committed): {"id", "start", "key_name", "client", "gateway", "stop"}.
+# The key NAME only; never the key secret. Key name default: `git config ai.gatewayKeyName` or $AI_GATEWAY_KEY_NAME.
+# Without a session the commit hook uses the previous commit's time as the window start.
+set -euo pipefail
+
+CMD="${1:-status}"; shift || true
+KEY="${AI_GATEWAY_KEY_NAME:-$(git config --get ai.gatewayKeyName 2>/dev/null || true)}"
+CLIENT="vscode-github-copilot"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --key) KEY="$2"; shift 2 ;;
+    --client) CLIENT="$2"; shift 2 ;;
+    *) echo "ai-session: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+
+GIT_DIR="$(git rev-parse --absolute-git-dir 2>/dev/null || true)"
+[[ -n "$GIT_DIR" ]] || { echo "ai-session: run inside a git repository" >&2; exit 1; }
+STATE="$GIT_DIR/ai-session.json"
+GATEWAY="$(git config --get ai.gatewayName 2>/dev/null || echo "${AI_GATEWAY_LABEL:-ai-gateway}")"
+PY="$(command -v python3 || command -v python || true)"
+[[ -n "$PY" ]] || { echo "ai-session: python3 is required" >&2; exit 1; }
+
+case "$CMD" in
+  start)
+    [[ -n "$KEY" ]] || { echo "ai-session: no key name. Run: git config ai.gatewayKeyName copilot-<developer> (or pass --key)" >&2; exit 1; }
+    [[ "$KEY" =~ ^[a-z0-9][a-z0-9-]{1,62}$ ]] || { echo "ai-session: '$KEY' is not a key name (pass the NAME, never the secret)" >&2; exit 1; }
+    "$PY" - "$STATE" "$KEY" "$CLIENT" "$GATEWAY" <<'PY'
+import json, sys, uuid, datetime as dt
+state, key, client, gateway = sys.argv[1:5]
+rec = {"id": str(uuid.uuid4()), "start": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+       "key_name": key, "client": client, "gateway": gateway, "stop": None}
+open(state, "w", encoding="utf-8").write(json.dumps(rec, indent=1) + "\n")
+print(f"AI session {rec['id']} started {rec['start']} | key {key} | client {client} | gateway {gateway}")
+print("Work in VS Code (Copilot chat or agent mode on the gateway model), then commit. 'ai-session stop' is optional.")
+PY
+    ;;
+  stop)
+    [[ -f "$STATE" ]] || { echo "no active AI session"; exit 0; }
+    "$PY" - "$STATE" <<'PY'
+import json, sys, datetime as dt
+rec = json.load(open(sys.argv[1], encoding="utf-8"))
+rec["stop"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(rec, indent=1) + "\n")
+print(f"AI session {rec['id']} stopped {rec['stop']} (the next commit closes it)")
+PY
+    ;;
+  status)
+    if [[ -f "$STATE" ]]; then cat "$STATE"; else echo "no active AI session"; fi
+    if git rev-parse --verify -q HEAD >/dev/null; then
+      echo "previous commit: $(git log -1 --format='%h %cI') (window start when no session is active)"
+    fi ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
+esac

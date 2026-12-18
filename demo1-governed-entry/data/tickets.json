@@ -1,0 +1,32 @@
+[
+  {
+    "id": "RS-48213",
+    "customer": "Contoso Manufacturing",
+    "product": "Oracle E-Business Suite 12.2.10",
+    "module": "Payables",
+    "priority": "P2",
+    "opened": "2026-12-09T14:12:00Z",
+    "subject": "Invoice validation hangs after quarter-end tax table update",
+    "description": "Since loading the Q4 withholding tax rates, the Invoice Validation concurrent program runs for 3+ hours and never completes for operating unit US-East. Other OUs are fine. No recent patches applied; we are on Contoso support since 2023 and froze the code line at 12.2.10. Need this before the 15th payment run."
+  },
+  {
+    "id": "RS-48227",
+    "customer": "Fabrikam Retail",
+    "product": "SAP ECC 6.0 EHP8",
+    "module": "SD - Pricing",
+    "priority": "P1",
+    "opened": "2026-12-10T07:40:00Z",
+    "subject": "Pricing procedure returns wrong freight surcharge after custom condition change",
+    "description": "Production orders since this morning show freight surcharge ZFR1 doubled for Canadian ship-to parties. A transport with a custom routine (RV64A9xx) was moved last night. Order volume is about 2,000/hour; customer service is overriding manually. Need root cause and a safe rollback plan."
+  },
+  {
+    "id": "RS-48231",
+    "customer": "Northwind Health",
+    "product": "Oracle Database 19c",
+    "module": "Security",
+    "priority": "P3",
+    "opened": "2026-12-10T09:05:00Z",
+    "subject": "Request for virtual patch guidance for newly published TNS listener advisory",
+    "description": "Our auditors flagged a newly published listener vulnerability. We are not taking vendor CPUs. Please confirm whether Contoso Protect virtual patching covers it and what interim configuration hardening you recommend."
+  }
+]

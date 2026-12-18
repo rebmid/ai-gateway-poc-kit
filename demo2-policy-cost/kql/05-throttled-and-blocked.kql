@@ -1,0 +1,9 @@
+// Policy impact: who got 429 (token limit) and 403 (cost limit or RBAC), per alias, in 5-minute bins.
+GatewayCalls(1d)
+| where Status in (401, 403, 429)
+| summarize Requests = count() by bin(TimeGenerated, 5m), Developer, Alias, Status
+| order by TimeGenerated desc
+// Policy spans (which policy ran / blocked), from traces:
+// OTelSpans | where TimeGenerated > ago(1d) | where isnotempty(tostring(Attributes["azure.ai_gateway.policy.type"]))
+// | summarize count() by PolicyType = tostring(Attributes["azure.ai_gateway.policy.type"]),
+//            PolicyId = tostring(Attributes["azure.ai_gateway.policy.id"]), StatusCode

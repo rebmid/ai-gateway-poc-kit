@@ -1,0 +1,89 @@
+# AI provenance: on push/PR, read the AI-* commit trailers (AI-Gateway-Key, AI-Window-Start, AI-Window-End, ...), query
+# Azure AI Gateway logs in Log Analytics (read-only, OIDC, no secrets) for the calls made with each commit's developer
+# key inside its time window, and publish "AI provenance (approximate: key + time window): N calls, X tokens, $Y,
+# models" as a job summary, a commit status and (for PRs) a PR comment.
+#
+# Repository variables (Settings > Secrets and variables > Actions > Variables), set by infra/setup-github-oidc.sh:
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, LAW_WORKSPACE_ID (Log Analytics workspace ID, a GUID)
+# The Entra app behind AZURE_CLIENT_ID has only "Log Analytics Reader" on that workspace.
+name: AI provenance
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  id-token: write        # OIDC to Azure
+  contents: read
+  statuses: write        # commit status
+  pull-requests: write   # PR comment
+
+jobs:
+  provenance:
+    runs-on: ubuntu-latest
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      LAW_WORKSPACE_ID: ${{ vars.LAW_WORKSPACE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find AI provenance trailers
+        id: trailers
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}..$SHA"
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then RANGE="$SHA~1..$SHA"; else RANGE="$BEFORE..$SHA"; fi
+          fi
+          echo "range=$RANGE" >> "$GITHUB_OUTPUT"
+          KEYS="$( (git log --format='%(trailers:key=AI-Gateway-Key,valueonly)' "$RANGE" 2>/dev/null || true) | grep -c . || true)"
+          SIGNALS="$( (git log --format='%(trailers:key=AI-Session-Id,valueonly)%(trailers:key=Co-authored-by,valueonly)' "$RANGE" 2>/dev/null || true) | grep -ci -e . || true)"
+          if [ "${KEYS:-0}" -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### AI provenance"
+              echo
+              echo "No \`AI-Gateway-Key\` trailers in \`$RANGE\` (commits with other AI signals: ${SIGNALS:-0})."
+              echo "Install the hooks (\`install-hooks.sh\`) and set \`git config ai.gatewayKeyName copilot-<developer>\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Azure login (OIDC, read-only)
+        if: steps.trailers.outputs.found == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: actions/setup-python@v5
+        if: steps.trailers.outputs.found == 'true'
+        with:
+          python-version: "3.11"
+
+      - name: Query gateway logs (approximate join - key + time window)
+        if: steps.trailers.outputs.found == 'true'
+        run: |
+          pip install --quiet azure-identity azure-monitor-query
+          python tools/ai-provenance/provenance_report.py \
+            --commit-range "${{ steps.trailers.outputs.range }}" \
+            --wait-seconds 300 --markdown provenance.md --json provenance.json
+
+      - name: Commit status and PR comment
+        if: steps.trailers.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DESC="$(jq -r .status_line provenance.json | cut -c1-140)"
+          gh api "repos/${{ github.repository }}/statuses/$SHA" \
+            -f state=success -f context="ai-provenance" -f description="$DESC" > /dev/null
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file provenance.md --edit-last \
+              || gh pr comment "${{ github.event.pull_request.number }}" --body-file provenance.md
+          fi

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# After a commit, close a STOPPED ai-session marker (append it to .git/ai-session-history.jsonl and remove it).
+# An active (not stopped) session stays open; the next commit's window then starts at this commit's time.
+set -euo pipefail
+GIT_DIR="$(git rev-parse --absolute-git-dir)"
+STATE="$GIT_DIR/ai-session.json"
+[[ -f "$STATE" ]] || exit 0
+PY="$(command -v python3 || command -v python || true)"
+[[ -n "$PY" ]] || exit 0
+"$PY" - "$STATE" "$GIT_DIR/ai-session-history.jsonl" "$(git rev-parse HEAD)" <<'PY'
+import json, os, sys
+state, history, sha = sys.argv[1:4]
+rec = json.load(open(state, encoding="utf-8"))
+if rec.get("stop"):
+    rec["closed_by_commit"] = sha
+    with open(history, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(rec) + "\n")
+    os.remove(state)
+PY

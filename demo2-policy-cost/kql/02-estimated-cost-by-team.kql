@@ -1,0 +1,11 @@
+// Estimated spend by team (allocation key = Entra oid -> team mapping maintained by Contoso; or a cost_center claim).
+// Estimated cost = observed tokens x public pricing. Reconcile totals with Azure Cost Management.
+GatewayCalls(30d)
+| summarize EstCostUsd = round(sum(EstCostUsd), 4), Tokens = sum(InputTokens + OutputTokens), Calls = count(),
+            Developers = dcount(Caller), PriceMissingCalls = countif(PriceMissing),
+            OkCalls = countif(Status < 400), NoTokenCalls = countif(Status < 400 and not(TokensReported))
+          by Team
+| extend Tokens = iff(OkCalls > 0 and NoTokenCalls == OkCalls, long(null), Tokens), TokenNote = TokenNote(OkCalls, NoTokenCalls)
+| project-away OkCalls, NoTokenCalls
+| extend ShareOfSpend = round(100.0 * EstCostUsd / toscalar(GatewayCalls(30d) | summarize sum(EstCostUsd)), 1)
+| order by EstCostUsd desc

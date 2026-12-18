@@ -1,0 +1,5 @@
+// Preflight (T-1h): are logs arriving, are claims and key names exported (WithKey > 0 for the Copilot model), is pricing complete?
+GatewayCalls(2h)
+| summarize Calls = count(), WithOid = countif(isnotempty(CallerOid)), WithCost = countif(EstCostUsd > 0),
+            WithKey = countif(isnotempty(ApiKeyName)), PriceMissing = countif(PriceMissing), LastSeen = max(TimeGenerated)
+          by ServedModel

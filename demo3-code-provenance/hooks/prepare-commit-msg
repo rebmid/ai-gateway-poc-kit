@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Stamp AI-assisted commits with provenance trailers: AI-Session-Id, AI-Client, AI-Gateway, AI-Gateway-Key (key name),
+# AI-Window-Start, AI-Window-End. Any "Co-authored-by: Copilot" line VS Code added (git.addAICoAuthor) is kept as is
+# and counts as an AI-involvement signal.
+# Install: demo3-code-provenance/bin/install-hooks.sh <repo>   (copies this hook, post-commit and the trailer helper)
+# Opt out for one commit: AI_PROVENANCE_DISABLE=1 git commit ...
+set -euo pipefail
+MSG_FILE="$1"; SOURCE="${2:-}"
+case "$SOURCE" in merge|squash) exit 0 ;; esac
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HELPER="$HOOK_DIR/ai-provenance-trailers.py"
+PY="$(command -v python3 || command -v python || true)"
+[[ -n "$PY" && -f "$HELPER" ]] || exit 0
+TRAILERS="$("$PY" "$HELPER" "$MSG_FILE" || true)"
+[[ -n "$TRAILERS" ]] || exit 0
+ARGS=()
+while IFS= read -r t; do
+  [[ -n "$t" ]] && ARGS+=(--trailer "$t")
+done <<< "$TRAILERS"
+git interpret-trailers --in-place --if-exists addIfDifferent "${ARGS[@]}" "$MSG_FILE"

@@ -1,0 +1,101 @@
+# AI provenance gate (fail closed). Replaces the kit's ai-provenance.yml, which always posted "success".
+#
+# What changes compared with the kit's workflow:
+#   - it runs on every push and pull request and does NOT stop early when there are no trailers
+#   - the report step may fail or find nothing; the gate then decides, and "could not check" is a failure
+#   - the commit status is success only when gate.py exits 0, and the job fails otherwise
+# To make it blocking, add the status check "ai-provenance-gate" to the branch protection rule (GitHub: Settings,
+# Branches, Branch protection rules, Require status checks to pass before merging).
+#
+# Repository variables (set by infra/setup-github-oidc.sh in the kit): AZURE_CLIENT_ID, AZURE_TENANT_ID,
+# AZURE_SUBSCRIPTION_ID, LAW_WORKSPACE_ID. The identity behind AZURE_CLIENT_ID needs only Log Analytics Reader on
+# the workspace, plus (see access.bicep) permission on the tables the report reads.
+# Files copied into the repo: tools/ai-provenance/provenance_report.py and its kql/ folder from the kit's
+# demo3-code-provenance, tools/ai-provenance/gate.py, approved-models.json and exempt-authors.json.
+name: AI provenance gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  id-token: write
+  contents: read
+  statuses: write
+  pull-requests: write
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      LAW_WORKSPACE_ID: ${{ vars.LAW_WORKSPACE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Work out the commit range
+        id: range
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            RANGE="${{ github.event.pull_request.base.sha }}..$SHA"
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then RANGE="$SHA~1..$SHA"; else RANGE="$BEFORE..$SHA"; fi
+          fi
+          echo "range=$RANGE" >> "$GITHUB_OUTPUT"
+
+      - name: Azure login (OIDC, read-only)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Query gateway logs for the range
+        # A failure here is not hidden: without provenance.json the gate exits non-zero.
+        continue-on-error: true
+        run: |
+          pip install --quiet azure-identity azure-monitor-query
+          python tools/ai-provenance/provenance_report.py \
+            --commit-range "${{ steps.range.outputs.range }}" \
+            --wait-seconds 300 --json provenance.json
+
+      - name: Gate
+        id: gate
+        run: |
+          set +e
+          python tools/ai-provenance/gate.py \
+            --commit-range "${{ steps.range.outputs.range }}" \
+            --provenance provenance.json \
+            --approved approved-models.json \
+            --exempt exempt-authors.json \
+            --markdown gate.md
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          [ -f gate.md ] && cat gate.md >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Commit status and pull request comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CODE="${{ steps.gate.outputs.code }}"
+          if [ "$CODE" = "0" ]; then STATE=success; DESC="Every commit has a gateway key trailer, gateway calls and approved models"
+          elif [ "$CODE" = "1" ]; then STATE=failure; DESC="AI provenance gate failed: see the job summary"
+          else STATE=failure; DESC="AI provenance gate could not check the gateway evidence"; fi
+          gh api "repos/${{ github.repository }}/statuses/$SHA" -f state="$STATE" -f context="ai-provenance-gate" -f description="$DESC" > /dev/null
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -f gate.md ]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file gate.md --edit-last \
+              || gh pr comment "${{ github.event.pull_request.number }}" --body-file gate.md
+          fi
+
+      - name: Fail the job unless the gate passed
+        if: steps.gate.outputs.code != '0'
+        run: exit 1

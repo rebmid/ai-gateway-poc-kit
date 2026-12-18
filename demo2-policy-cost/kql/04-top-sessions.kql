@@ -1,0 +1,24 @@
+// Top AI sessions by estimated cost, for SDK-built agents and workflows (demos 1-2) that send x-ai-session-id and
+// record {session id, response id} client-side. This is the EXACT join; GitHub Copilot in VS Code can't send a
+// per-session header, so its commits are joined by key + time window instead (demo 3, session-provenance.kql).
+// The session ID is joined from LOGS, never from metrics:
+//  (a) client-side provenance records (AppTraces, written by the demo tools) -> gateway logs on gen_ai.response.id
+//  (b) VERIFY: if the gateway continues the caller's W3C trace context, OTelLogs.TraceId == session UUID without dashes
+let Ledger = union isfuzzy=true
+    (AppTraces | where TimeGenerated > ago(7d) | where isnotempty(tostring(Properties["ai.session.id"]))
+       | project SessionId = tostring(Properties["ai.session.id"]), ResponseId = tostring(Properties["gen_ai.response.id"]),
+                 Tool = tostring(Properties["ai.tool"])),
+    (datatable(SessionId:string, ResponseId:string, Tool:string)[]);
+let ByResponse = GatewayCalls(7d) | where isnotempty(ResponseId)
+    | join kind=inner (Ledger | where isnotempty(ResponseId)) on ResponseId
+    | extend MatchMethod = "response-id", Rank = 1;
+let ByTrace = GatewayCalls(7d)
+    | join kind=inner (Ledger | distinct SessionId, Tool | extend TraceId = replace_string(SessionId, "-", "")) on TraceId
+    | extend MatchMethod = "traceparent", Rank = 2;
+union ByResponse, ByTrace
+| summarize arg_max(Rank, *) by TimeGenerated, TraceId, SpanId, SessionId   // one row per gateway call per session
+| summarize Calls = count(), Tokens = sum(InputTokens + OutputTokens), EstCostUsd = round(sum(EstCostUsd), 4),
+            Models = make_set(ServedModel, 5), Developer = take_any(Developer), Tool = take_any(Tool),
+            Start = min(TimeGenerated), End = max(TimeGenerated), MatchedBy = make_set(MatchMethod)
+          by SessionId
+| top 10 by EstCostUsd desc

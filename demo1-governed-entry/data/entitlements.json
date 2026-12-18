@@ -1,0 +1,5 @@
+{
+  "Contoso Manufacturing": {"tier": "Contoso Support Premium", "sla_p1_minutes": 10, "products": ["Oracle E-Business Suite", "Oracle Database"]},
+  "Fabrikam Retail": {"tier": "Contoso Support Standard", "sla_p1_minutes": 15, "products": ["SAP ECC"]},
+  "Northwind Health": {"tier": "Contoso Support Premium + Contoso Protect", "sla_p1_minutes": 10, "products": ["Oracle Database"]}
+}

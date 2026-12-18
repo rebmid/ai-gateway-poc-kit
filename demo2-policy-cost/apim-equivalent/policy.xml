@@ -1,0 +1,66 @@
+<!--
+  APIM equivalent of demos 2 and 3, for teams that stay on Azure API Management (Microsoft.ApiManagement/service).
+  Builds on the session 1 (module 8) policies. Attach at API scope on the Azure OpenAI / Foundry API.
+
+  Design rules carried over from session 1:
+   - Counter keys and METRIC dimensions use bounded values only (subscription, client app, team).
+   - The developer (Entra oid) is a counter key and a LOG field; it is not added as a metric dimension here.
+   - The AI session ID (x-ai-session-id) is written to LOGS/TRACES only (trace policy + App Insights request headers),
+     never to llm-emit-token-metric dimensions: an unbounded value would explode metric cardinality.
+-->
+<policies>
+  <inbound>
+    <base />
+    <!-- Keyless callers: validate the Entra token and keep its claims for keys and logs. -->
+    <validate-azure-ad-token tenant-id="{{tenant-id}}" output-token-variable-name="jwt">
+      <audiences>
+        <audience>{{api-app-id-uri}}</audience>
+      </audiences>
+    </validate-azure-ad-token>
+    <set-variable name="developerOid" value="@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("oid", "unknown"))" />
+    <set-variable name="aiSessionId" value="@(context.Request.Headers.GetValueOrDefault("x-ai-session-id", ""))" />
+
+    <!-- Per-developer token rate limit + daily quota (session 1 values; counter key = developer instead of x-demo-run). -->
+    <llm-token-limit
+        counter-key="@((string)context.Variables["developerOid"])"
+        tokens-per-minute="500"
+        token-quota="2000"
+        token-quota-period="Daily"
+        estimate-prompt-tokens="true"
+        retry-after-header-name="Retry-After"
+        remaining-tokens-header-name="x-tpm-left"
+        remaining-quota-tokens-header-name="x-quota-left"
+        tokens-consumed-header-name="x-tokens" />
+
+    <!-- Bounded metric dimensions only (same as session 1). -->
+    <llm-emit-token-metric namespace="module8">
+      <dimension name="API ID" />
+      <dimension name="Subscription ID" />
+      <dimension name="ClientApp" value="@(context.Request.Headers.GetValueOrDefault("x-client-app", "unknown"))" />
+    </llm-emit-token-metric>
+
+    <!-- Session ID -> App Insights TRACE (AppTraces.Properties), correlated with the request by operation ID.
+         Requires an Application Insights logger + diagnostic on the API with verbosity "information". -->
+    <choose>
+      <when condition="@(!string.IsNullOrEmpty((string)context.Variables["aiSessionId"]))">
+        <trace source="ai-provenance" severity="information">
+          <message>ai-gateway-call</message>
+          <metadata name="ai.session.id" value="@((string)context.Variables["aiSessionId"])" />
+          <metadata name="developer.oid" value="@((string)context.Variables["developerOid"])" />
+          <metadata name="apim.request.id" value="@(context.RequestId.ToString())" />
+        </trace>
+      </when>
+    </choose>
+    <!-- Strip the session header before the backend if you don't want it forwarded. -->
+    <set-header name="x-ai-session-id" exists-action="delete" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

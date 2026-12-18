@@ -1,0 +1,12 @@
+infra/.env
+infra/.env.azd
+infra/.env.generated
+infra/.secrets.env
+infra/.work/
+infra/developers.csv
+vscode-github-copilot/out/
+.ai-sessions/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
