@@ -1,14 +1,14 @@
 # GitHub Copilot in VS Code on Azure AI Gateway
 
-The customer's developers already use VS Code with GitHub Copilot. With Copilot's *bring your own key* (BYOK) support,
+Acme's developers already use VS Code with GitHub Copilot. With Copilot's *bring your own key* (BYOK) support,
 VS Code sends every chat and agent request to an OpenAI-compatible endpoint with a key. Point that endpoint at
-Azure AI Gateway and Copilot traffic gets the same controls as the customer's apps: a key that can be suspended, a token
+Azure AI Gateway and Copilot traffic gets the same controls as Acme's apps: a key that can be suspended, a token
 limit per caller, a daily budget, and usage in Azure Monitor. Copilot never sees a Foundry credential, because the
 gateway calls Foundry with its managed identity (Azure AI Gateway lab 24).
 
 | File | Purpose |
 |---|---|
-| `chatLanguageModels.template.json` | VS Code custom endpoint: group **Enterprise AI Gateway**, Responses API, model `gpt-6.1-sol`, URL `…/default/models/openai/v1/responses`, `toolCalling: true`, header `x-ai-client: vscode-github-copilot` |
+| `chatLanguageModels.template.json` | VS Code custom endpoint: group **Acme AI Gateway**, Responses API, model `gpt-6.1-sol`, URL `…/default/models/openai/v1/responses`, `toolCalling: true`, header `x-ai-client: vscode-github-copilot` |
 | `render-vscode-config.sh` | Fills the gateway host, model and header from `infra/.env` into `out/` and prints where each file goes (Windows, macOS, Linux). Writes no secret. |
 | `mcp.template.json` | Optional: the gateway's Microsoft Learn MCP tool server (`/default/toolservers/learn/mcp`) for `.vscode/mcp.json`, same key (masked prompt) |
 | `pilot-repo/.vscode/settings.json` | Pilot repo only: `"git.addAICoAuthor": "chatAndAgent"` (opt-in, see below) |
@@ -39,7 +39,7 @@ gateway calls Foundry with its managed identity (Azure AI Gateway lab 24).
      `copilot-daily-budget` (default `COPILOT_DAILY_BUDGET_USD` per UTC day per key, with per-key overrides).
      Over budget, the gateway answers **403** before calling the model; over the token limit, **429** with Retry-After.
    - Adds `api-key:copilot-<developer>` to `infra/developers.csv` for chargeback.
-   - Hand the secret over once through the customer's password manager or Key Vault (`az aigateway api-key list-secrets`).
+   - Hand the secret over once through Acme's password manager or Key Vault (`az aigateway api-key list-secrets`).
 4. **Cut off access** with `new-developer-key.sh copilot-<developer> --suspend` (or the portal: Access › API keys).
 
 Note: runtime keys are **gateway-wide** (CLI reference). A key can call every alias and MCP server on the gateway;
@@ -49,13 +49,13 @@ per-alias rights need Entra ID tokens. For Copilot, budgets and token limits on 
 
 1. Get your `copilot-<developer>` key from the admin (never by chat or email).
 2. Command Palette › **Chat: Manage Language Models** › **Add Models** › **Custom Endpoint**:
-   group `Enterprise AI Gateway`, API **Responses**, URL `https://<gateway-host>/default/models/openai/v1/responses`,
+   group `Acme AI Gateway`, API **Responses**, URL `https://<gateway-host>/default/models/openai/v1/responses`,
    model `gpt-6.1-sol`, tool calling on, and paste the key when asked. VS Code keeps the key in its secret storage
    and writes `chatLanguageModels.json` with `"apiKey": "${input:chat.lm.secret.<id>}"`, never the key itself.
    The gateway doesn't serve `GET /models`, so you type the model name yourself.
 3. Open the JSON (`render-vscode-config.sh` prints the path for Windows, macOS and Linux) and add the
    `requestHeaders` block from `out/chatLanguageModels.json`: `"x-ai-client": "vscode-github-copilot"`.
-4. Pick **gpt-6.1-sol (Enterprise AI Gateway)** in the Chat model picker. Ask and Agent mode now run through the gateway.
+4. Pick **gpt-6.1-sol (Acme AI Gateway)** in the Chat model picker. Ask and Agent mode now run through the gateway.
 5. In the pilot repo: `git config ai.gatewayKeyName copilot-<developer>` (used by the provenance trailers; the
    name only) and keep the repo's `.vscode/settings.json` (`git.addAICoAuthor`).
 6. Optional: copy `out/mcp.json` to `.vscode/mcp.json` to get the gateway's Microsoft Learn tools with the same key.
@@ -71,10 +71,10 @@ well-known model name; confirm the values for `gpt-6.1-sol` in the PoC.
 | Inline suggestions / code completions | **No**: still GitHub's service | GitHub Copilot Business/Enterprise policies and Copilot usage metrics |
 | Semantic code search, embeddings | **No**: still GitHub's service | GitHub Copilot policies |
 
-Say this plainly to the customer: the gateway governs chat and agent traffic, which is where most tokens and cost are,
+Say this plainly to Acme: the gateway governs chat and agent traffic, which is where most tokens and cost are,
 but completions stay under GitHub Copilot's own licensing and policy controls.
 
-## Decision for the customer: per-developer keys or central enterprise BYOK?
+## Decision for Acme: per-developer keys or central enterprise BYOK?
 
 | | Per-developer runtime keys (this kit) | Enterprise BYOK (GitHub enterprise › AI controls › Copilot › Configure allowed models › Custom models, OpenAI Compatible provider; public preview) |
 |---|---|---|
@@ -85,7 +85,7 @@ but completions stay under GitHub Copilot's own licensing and policy controls.
 | Key handling | One secret per developer, suspend individually | One secret, managed by the admin |
 | Reference | Azure AI Gateway lab 24 | https://github.com/microsoft/GitHub-Copilot-BYOK-with-APIM |
 
-Recommendation for the PoC: per-developer keys (attribution and budgets are the customer's stated requirements), and
+Recommendation for the PoC: per-developer keys (attribution and budgets are Acme's stated requirements), and
 re-evaluate enterprise BYOK when it is generally available.
 
 ## git.addAICoAuthor (VS Code's own AI trailer)

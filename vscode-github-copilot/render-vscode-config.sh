@@ -31,7 +31,7 @@ for group in models:
         raise SystemExit("refusing to render: apiKey must stay a ${input:...} reference, never a secret")
     for m in group["models"]:
         m["id"] = model
-        m["name"] = f"{model} (Enterprise AI Gateway)"
+        m["name"] = f"{model} (Acme AI Gateway)"
         m["url"] = f"{gw}/default/models/openai/v1/responses"
         m.setdefault("requestHeaders", {})["x-ai-client"] = client
 (out / "chatLanguageModels.json").write_text(json.dumps(models, indent=2) + "\n")
@@ -53,7 +53,7 @@ cat <<EOT
 
 VS Code: GitHub Copilot on Azure AI Gateway (model $MODEL, key $KEY_NAME)
   1. Command Palette > "Chat: Manage Language Models" > Add Models > Custom Endpoint.
-     Group: Enterprise AI Gateway   API: Responses   URL: ${AI_GATEWAY_URL%/}/default/models/openai/v1/responses
+     Group: Acme AI Gateway   API: Responses   URL: ${AI_GATEWAY_URL%/}/default/models/openai/v1/responses
      Model ID: $MODEL           API key: your $KEY_NAME runtime key (VS Code stores it; never paste it into a file)
   2. Open chatLanguageModels.json (the same dialog has "Open JSON") and compare it with
      $OUT/chatLanguageModels.json; add the requestHeaders block (x-ai-client: $CLIENT). VERIFY item.
@@ -62,7 +62,7 @@ VS Code: GitHub Copilot on Azure AI Gateway (model $MODEL, key $KEY_NAME)
        macOS   : ~/Library/Application Support/Code/User/chatLanguageModels.json
        Linux   : ~/.config/Code/User/chatLanguageModels.json
      (VS Code Insiders: "Code - Insiders" instead of "Code".)
-  3. Pick "$MODEL (Enterprise AI Gateway)" in the Chat model picker; use Ask or Agent mode.
+  3. Pick "$MODEL (Acme AI Gateway)" in the Chat model picker; use Ask or Agent mode.
   4. Optional tools: copy $OUT/mcp.json to <repo>/.vscode/mcp.json (VS Code prompts for the key, masked).
   5. Pilot repo: copy $OUT/pilot-repo.vscode-settings.json to <repo>/.vscode/settings.json
      (git.addAICoAuthor = chatAndAgent; opt-in, explained in vscode-github-copilot/README.md).

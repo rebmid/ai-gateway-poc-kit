@@ -118,7 +118,7 @@ if [[ -n "$REMOTE" ]]; then git remote get-url origin >/dev/null 2>&1 || git rem
 cat <<EOT
 Sample repo ready at $DEST (key name $KEY, gateway $GATEWAY_LABEL; the key secret lives only in VS Code)
 Next:
-  cd $DEST && code .                         # pick gpt-6.1-sol (Enterprise AI Gateway) in the Chat model picker
+  cd $DEST && code .                         # pick gpt-6.1-sol (Acme AI Gateway) in the Chat model picker
   $D3/bin/ai-session start                    # optional marker: precise window start
   # Agent mode: "A P2 ticket opened on Friday shows as breached on Saturday. Fix the bug in src/ticket_sla.py
   #              and add a pytest test for a ticket opened on Friday."

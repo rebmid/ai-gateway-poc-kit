@@ -1,6 +1,6 @@
-# Customer × Microsoft: Azure AI Gateway proof of concept (3 weeks)
+# Acme × Microsoft: Azure AI Gateway proof of concept (3 weeks)
 
-**Goal:** prove that the customer's delivery and engineering teams can route agents, AI workflows and **GitHub Copilot in
+**Goal:** prove that Acme's delivery and engineering teams can route agents, AI workflows and **GitHub Copilot in
 VS Code** (chat and agent mode) through one governed gateway. Each developer gets a budget, finance gets chargeback
 by developer, and every AI-assisted commit links back to its gateway activity.
 
@@ -10,7 +10,7 @@ calling and streaming if it isn't available in the region), Log Analytics + Appl
 developers in an Entra group, each with a runtime key `copilot-<developer>`, VS Code with GitHub Copilot, and one pilot
 GitHub repository. Deploy with `infra/deploy.sh` (or `azd up`) from this kit.
 
-**Prerequisite on the GitHub side:** The customer's Copilot Business/Enterprise admin allows custom models (the
+**Prerequisite on the GitHub side:** Acme's Copilot Business/Enterprise admin allows custom models (the
 **Bring Your Own Language Model Key in VS Code** policy) for the pilot developers.
 
 **Cost note:** the AI Gateway is free up to 10,000 requests/month per subscription until 31 Dec 2026. From 1 Jan 2027
@@ -28,7 +28,7 @@ week 1 usage.
 
 ## Success criteria
 
-| # | Requirement (the customer) | Measure | Target |
+| # | Requirement (Acme) | Measure | Target |
 |---|---|---|---|
 | S1 | One governed entry point | Share of pilot AI traffic (agents, workflows, Copilot chat/agent) through the gateway | 100% of pilot chat/agent traffic |
 | S2 | Identity | Agents and workflows authenticate with Entra ID (no keys); each Copilot developer uses **their own** runtime key | 100% of agents keyless; 0 shared Copilot keys |
@@ -36,7 +36,7 @@ week 1 usage.
 | S4 | GitHub Copilot in VS Code | Each pilot developer's Copilot chat and agent traffic goes through the gateway on their own key | every pilot developer, visible in KQL 07 |
 | S5 | Chargeback by developer | Per-developer/day/client/model report (Copilot next to agents) reconciles with Azure Cost Management | within ±10% for the period |
 | S6 | Provenance | At least one commit per pilot developer with trailers and a populated GitHub report (approximate: key + time window) | ≥ 1 per developer; ≥ 95% of AI-assisted pilot commits carry `AI-Gateway-Key` |
-| S7 | Scope clarity | Inline completions, semantic search and embeddings stay on GitHub's service: gap acknowledged and governed by GitHub Copilot policies and metrics | Documented and accepted by the customer |
+| S7 | Scope clarity | Inline completions, semantic search and embeddings stay on GitHub's service: gap acknowledged and governed by GitHub Copilot policies and metrics | Documented and accepted by Acme |
 | S8 | Privacy | Prompts/completions absent from telemetry (payload capture off); trailers carry key names only, never secrets | verified by query and repo scan |
 | S9 | Private networking | Gateway inbound private endpoint + private Foundry backend; public access off | calls succeed from VNet, fail from internet |
 | S10 | Overhead | Added gateway latency p95 vs direct Foundry | ≤ 100 ms (measure, then agree) |
@@ -77,7 +77,7 @@ BYOK (central custom model, public preview) compared with per-developer keys.
 
 ## Roles
 
-| Role | Customer | Microsoft |
+| Role | Acme | Microsoft |
 |---|---|---|
 | Exec sponsor | TBD | Account team |
 | PoC lead / platform | TBD | Wael Kdouh (CSA) |

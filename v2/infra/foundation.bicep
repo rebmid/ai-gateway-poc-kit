@@ -21,7 +21,7 @@ param analyticsRetentionDays int = 90
 @description('Retention for the evidence archive, in days. 2555 is seven years, the figure in the requirements doc.')
 param evidenceRetentionDays int = 2555
 
-@description('OpenAI-family deployments to create in Foundry. Claude is not created here: it needs Marketplace attestation values that belong to the customer (see docs/GAP-MAP.md).')
+@description('OpenAI-family deployments to create in Foundry. Claude is not created here: it needs Marketplace attestation values that belong to Acme (see docs/GAP-MAP.md).')
 param openAiDeployments array = [
   {
     name: 'gpt-5-mini'
@@ -130,7 +130,7 @@ module evidence 'br/public:avm/res/storage/storage-account:0.33.4' = {
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
     // Time-based retention for every new blob. It is created Unlocked on purpose: locking is irreversible, so it
-    // waits for the customer's Legal decision on retention (the architect's doc, section 5.3).
+    // waits for Acme's Legal decision on retention (the architect's doc, section 5.3).
     immutableStorageWithVersioning: {
       enabled: true
       immutabilityPolicy: {

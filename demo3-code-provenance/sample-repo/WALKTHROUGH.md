@@ -10,7 +10,7 @@ code .                                           # VS Code with GitHub Copilot
 # 1. optional marker: start of the AI-assisted work (the hook otherwise uses the previous commit's time)
 <kit>/demo3-code-provenance/bin/ai-session start
 
-# 2. VS Code: Chat > model picker > "gpt-6.1-sol (Enterprise AI Gateway)" > Agent mode, and ask:
+# 2. VS Code: Chat > model picker > "gpt-6.1-sol (Acme AI Gateway)" > Agent mode, and ask:
 #    "A P2 ticket opened on Friday shows as breached on Saturday. Fix the bug in src/ticket_sla.py
 #     and add a pytest test for a ticket opened on Friday."
 #    Copilot reads the file, edits add_business_days (weekday() < 5), adds a test and offers to run pytest.

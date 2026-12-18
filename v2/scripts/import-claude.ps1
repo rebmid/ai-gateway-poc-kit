@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Publishes the customer's existing Claude deployments through the gateway, with the same three controls as the
+  Publishes Acme's existing Claude deployments through the gateway, with the same three controls as the
   OpenAI-family aliases (token limit, dollar budget, content safety).
 
 .DESCRIPTION

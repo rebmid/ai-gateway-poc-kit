@@ -1,8 +1,8 @@
-# Session 2 demo kit: Azure AI Gateway
+# Acme – Session 2 demo kit: Azure AI Gateway
 
 > Based on the AI Gateway demo kit by Wael Kdouh (Microsoft). The `v2/` folder is the rebuild: see [v2/RUNBOOK.md](v2/RUNBOOK.md).
 
-This is a deployable, presenter-ready kit for session 2 of the customer AI gateway engagement. It follows
+This is a deployable, presenter-ready kit for session 2 of the Acme AI gateway engagement. It follows
 session 1 (19 Nov, APIM `llm-*` policies). There are three demos, each mapped to an agenda item, plus the GitHub
 Copilot in VS Code setup and a 3-week PoC plan.
 
@@ -108,7 +108,7 @@ Check the Bicep compiles first (RUNBOOK V23).
 |---|---|---|
 | Demo 1: one governed entry point | 11 | `agent.py` → `workflow.py` → `alias_swap.sh swap` → `workflow.py` → `negative_test.py` → `alias_swap.sh restore` |
 | Demo 2: policy and cost controls | 12 | `apply-policies.sh` (show) → `loadgen.py --scenario tpm` → `--scenario budget` (dev A, then dev B) → KQL 03 → workbook → APIM equivalent |
-| Demo 3: code provenance | 12 | VS Code: model `gpt-6.1-sol (Enterprise AI Gateway)` → `ai-session start` → agent mode fixes the SLA bug + adds a test → commit (trailers) → push / PR → Actions summary → `provenance_report.py --reverse` (fallback: `copilot_traffic_simulator.py`) |
+| Demo 3: code provenance | 12 | VS Code: model `gpt-6.1-sol (Acme AI Gateway)` → `ai-session start` → agent mode fixes the SLA bug + adds a test → commit (trailers) → push / PR → Actions summary → `provenance_report.py --reverse` (fallback: `copilot_traffic_simulator.py`) |
 | Requirements discussion | 10 | `vscode-github-copilot/README.md`, `production-per-developer-budget.json`, `poc/POC-TEST-PLAN.md` |
 
 ## Endpoints, keys, headers and trailers

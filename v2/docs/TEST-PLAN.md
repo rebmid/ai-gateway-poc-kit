@@ -9,7 +9,7 @@ Nothing in v2 has been deployed. These are the tests that turn "built" into "wor
 | TC-03 | 2, 3 | Run Codex (Responses) and OpenCode (Chat Completions) the same way | Both complete with streaming and tools |
 | TC-04 | 21 | Spend past the budget as one developer | 403 `LlmCostQuotaExceeded`. Other developers are unaffected. The error is readable in the agent |
 | TC-10 | 18 | Spend on **two aliases** with one developer key | One counter across both. If it is two counters, the budget is per alias and the design changes |
-| TC-11 | 18 | Check the window | Confirm it is a calendar month, not 30 rolling days, and tell the customer |
+| TC-11 | 18 | Check the window | Confirm it is a calendar month, not 30 rolling days, and tell Acme |
 | TC-12 | 20 | Pooled team budget with a shared per-team alias | Members share one counter, or the gap is recorded |
 | TC-20 | 23 | Send a client session header and a `traceparent` on all three protocols | Find out whether either is recorded, on streamed and failed calls too |
 | TC-21 | 22 | With payload capture on, make streamed, non-streamed and failed calls on all three protocols | Every call has a full prompt and response, or the incomplete cases are listed. Record the table and the size cap |

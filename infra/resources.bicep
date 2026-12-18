@@ -9,11 +9,11 @@ param model2Name string
 param model2Version string
 param model2Capacity int
 
-var gatewayName = 'aigw-${suffix}'
-var foundryName = 'demofoundry${suffix}'
+var gatewayName = 'acme-aigw-${suffix}'
+var foundryName = 'acmefoundry${suffix}'
 
 resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: 'law-${suffix}'
+  name: 'acme-law-${suffix}'
   location: location
   tags: tags
   properties: {
@@ -23,7 +23,7 @@ resource law 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
 }
 
 resource appi 'Microsoft.Insights/components@2020-02-02' = {
-  name: 'appi-${suffix}'
+  name: 'acme-appi-${suffix}'
   location: location
   kind: 'web'
   tags: tags

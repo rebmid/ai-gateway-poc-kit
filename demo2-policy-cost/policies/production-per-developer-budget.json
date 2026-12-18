@@ -1,5 +1,5 @@
 {
-  "_comment": "Reference spec (API version 2026-11-01 shape) for the customer's per-developer budgets at GATEWAY scope: one budget per developer across every model and alias. Apply in the portal (Policies > Add policy > Cost limit > Scope: Gateway) or as a workspace policy via ARM. First matching override wins; claim selectors give EACH matching identity that amount (they do not pool a team budget). GitHub Copilot developers are counted by their runtime key (copilot-<developer>); a key override sets that developer's amount. Replace the placeholder GUIDs and names.",
+  "_comment": "Reference spec (API version 2026-11-01 shape) for Acme's per-developer budgets at GATEWAY scope: one budget per developer across every model and alias. Apply in the portal (Policies > Add policy > Cost limit > Scope: Gateway) or as a workspace policy via ARM. First matching override wins; claim selectors give EACH matching identity that amount (they do not pool a team budget). GitHub Copilot developers are counted by their runtime key (copilot-<developer>); a key override sets that developer's amount. Replace the placeholder GUIDs and names.",
   "id": "dev-monthly-budget",
   "type": "costLimit",
   "amount": 150,

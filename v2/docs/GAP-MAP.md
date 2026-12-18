@@ -1,10 +1,10 @@
 # Gap map: what v2 closes, and what it still does not
 
-Compared against the customer architect's AI Gateway Requirements and Capability Matrix (Nov 10, 2026), the Oct 9 and Oct 27 call transcripts, and the Dec 15 and Dec 16 recaps the customer forwarded. Row numbers are the architect's.
+Compared against the Acme architect's AI Gateway Requirements and Capability Matrix (Nov 10, 2026), the Oct 9 and Oct 27 call transcripts, and the Dec 15 and Dec 16 recaps Acme forwarded. Row numbers are the architect's.
 
 **How to read the status**
 - **BUILT**: in this folder. It compiles with Bicep 0.50.24. Nothing has been deployed, so none of it has been tested against Azure.
-- **SUPPORTED**: Microsoft's docs or labs say the product does it. Not built here yet, or not tried with the customer's tools.
+- **SUPPORTED**: Microsoft's docs or labs say the product does it. Not built here yet, or not tried with Acme's tools.
 - **PARTIAL**: it works, but not the way the requirement is worded.
 - **GAP**: the current Microsoft docs say the gateway does not do it.
 - **UNKNOWN**: I could not find the answer in the docs. It is a question for Microsoft (see QUESTIONS-FOR-MICROSOFT.md).
@@ -12,7 +12,7 @@ Compared against the customer architect's AI Gateway Requirements and Capability
 
 ## Rows 1 to 40
 
-| Row | Customer requirement | v2 status | What the evidence says |
+| Row | Acme requirement | v2 status | What the evidence says |
 |---|---|---|---|
 | 1 | Anthropic Messages in, with streaming, tools, extended thinking, cache_control | SUPPORTED | Lab 25 serves Claude Code on the gateway's Anthropic route. `scripts/import-claude.ps1` follows it. Whether thinking, tool streaming and cache headers pass through unchanged is not documented. Test it. |
 | 2 | OpenAI Responses in | SUPPORTED | Models are registered with the `/openai/v1/responses` endpoint (lab 02). Codex itself is untested. |
@@ -20,7 +20,7 @@ Compared against the customer architect's AI Gateway Requirements and Capability
 | 4 | Embeddings | SUPPORTED | The model schema lists `v1/embeddings`. No embedding deployment in v2 yet. Whether embedding tokens count toward budgets is unknown. |
 | 5 | Image generation and edit, with per-image cost | UNKNOWN | The schema's example API list has no image API. Nothing found on per-image cost. |
 | 6 | Rerank (Cohere) | UNKNOWN | A `Custom` provider type exists. Nothing found on rerank. |
-| 7 | Protocol translation | NOT NEEDED | The customer does not use it today. |
+| 7 | Protocol translation | NOT NEEDED | Acme does not use it today. |
 | 8 | One catalogue, 22 aliases | PARTIAL | One host and many aliases work. v2 publishes OpenAI-family models plus an import step for Claude. The 22 are not recreated. |
 | 9 | Stable alias, backend can change | BUILT | `gateway.bicep` aliases. |
 | 10 | Declarative lifecycle and drift detection | PARTIAL | Bicep is the declaration. A scheduled `what-if` is the likely drift check. Not built, and `what-if` support for the new resource type is unverified. |
@@ -41,7 +41,7 @@ Compared against the customer architect's AI Gateway Requirements and Capability
 | 25 | Engagement, purpose and tool tags on the session | GAP | Same header limit as row 23. |
 | 26 | Cost attribution by credential, team and model | BUILT | OpenTelemetry to Log Analytics and the kit's workbook. Figures are estimates (tokens × public price). |
 | 27 | Export to SIEM | SUPPORTED | The data lands in Log Analytics. Sentinel is not enabled in v2. |
-| 28 | Trace UI for Legal and audit, no KQL | GAP | The kit's workbook shows cost. A reader for prompt bodies is not built, and which tool the customer should use is an open question (Microsoft's recommended store, architect Q9). |
+| 28 | Trace UI for Legal and audit, no KQL | GAP | The kit's workbook shows cost. A reader for prompt bodies is not built, and which tool Acme should use is an open question (Microsoft's recommended store, architect Q9). |
 | 29 | Guardrails attachable per credential | PARTIAL | Policies attach per alias, not per credential. An alias per guardrail profile plus alias-scoped roles gives the same effect. Not built. |
 | 30 | Content safety and prompt-injection screening | PARTIAL | `contentSafety` covers hate, self-harm, sexual and violence, 400 on block (lab 08). Prompt injection is not in the policy schema. Dec 16: the consolidated policy "is still forthcoming". Whether it applies to Anthropic and Responses bodies is unverified. |
 | 31 | Secret and PII detection on prompts | GAP for model calls | Agent hooks can deny secrets and emails in **MCP tool** calls (lab 30). Model-call hooks appear in the management API schema (`preModelCall`, `postModelCall`) but nothing documents their behaviour. Unknown. |
@@ -77,10 +77,10 @@ Compared against the customer architect's AI Gateway Requirements and Capability
 | Release gate for Legal has no required reviewer (P0) | NOT GATEWAY. A GitHub rule (required reviewers or code owners). Not built. |
 | PIM, standing admins, Key Vault settings, firewall egress, laptop path, address collision with AWS WorkSpaces (P0 and P1) | **NOT GATEWAY.** v2's network uses 10.40.0.0/22. Check it against the range that already collides. |
 
-## Things the customer said that v2 does not touch
+## Things Acme said that v2 does not touch
 - Shadow AI discovery, DLP labelling, Defender, Agent 365 inventory, the Copilot Studio kill switch, 17-agent chargeback, evaluations and a Foundry baseline scan (Oct 9). These are TrustForge priorities 1, 2, 4 and 5. v2 covers priority 3 only, plus part of 4 through traces.
 - **AccuKnox:** The vendor said on Oct 27 that its prompt firewall "has to hook into the Azure API management interface". The standalone AI Gateway is not APIM. Whether AccuKnox can sit on the AI Gateway is unknown, and it could force the hybrid design Andrew and Matt are documenting.
-- **SKU:** Microsoft's own reference sample uses the Premium SKU. Lab 01's template omits the SKU (default Standard). v2 omits it. Which SKU the customer needs for private networking and multi-region is not answered in anything I read.
+- **SKU:** Microsoft's own reference sample uses the Premium SKU. Lab 01's template omits the SKU (default Standard). v2 omits it. Which SKU Acme needs for private networking and multi-region is not answered in anything I read.
 
 ## What was checked, and how
 - Resource schemas: Microsoft Learn, 2026-11-01 reference for `aigateways`, `aliases`, `modelProviders`, `models`.

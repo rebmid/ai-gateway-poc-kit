@@ -43,11 +43,11 @@ variables at the top of Block 1.
 - [ ] `az bicep version` prints 0.50 or newer. Fix: `az bicep upgrade`.
 - [ ] Region chosen where the AI Gateway and your Foundry models are both available (V1, V2). Pass it as `location` in Block 1.
 - [ ] A budget contact email list, and the object ID of whoever (Legal, evidence owners) may read prompts. Get an object ID with `az ad user show --id <email> --query id -o tsv`.
-- [ ] The address range `10.40.0.0/22` does not overlap anything the customer routes to (GAP-MAP: the AWS WorkSpaces collision). If it does, pass `vnetAddressPrefix` to `foundation.bicep` before deploying. Changing it later means a rebuild of the network.
+- [ ] The address range `10.40.0.0/22` does not overlap anything Acme routes to (GAP-MAP: the AWS WorkSpaces collision). If it does, pass `vnetAddressPrefix` to `foundation.bicep` before deploying. Changing it later means a rebuild of the network.
 - [ ] Python 3.11+ for the gate tests: `python --version`.
 - [ ] `python -m unittest discover -s v2/provenance-gate/tests -v` prints `Ran 10 tests` and `OK`.
 - [ ] `az bicep build -f v2/infra/main.bicep --stdout > $null` exits 0. Check with `$LASTEXITCODE`.
-- [ ] For Block 4 only: the name of the Foundry account that already has the customer's Claude deployments, its resource group, and the deployment names. v2 does not create Claude (Marketplace attestation values belong to the customer).
+- [ ] For Block 4 only: the name of the Foundry account that already has Acme's Claude deployments, its resource group, and the deployment names. v2 does not create Claude (Marketplace attestation values belong to Acme).
 - [ ] Read [Verify before the first deploy](#verify-before-the-first-deploy) so nothing in it surprises you.
 
 ## T-1h checklist
@@ -124,7 +124,7 @@ a CLI command. The script waits, grants, then deploys."
 Then the bodies appear in Log Analytics.
 
 **Say:** "Every alias carries the same three controls, so nobody gets around a limit by changing models. The token limit
-protects the model from a burst. The dollar budget protects the customer's money. Content safety screens the prompt. All three
+protects the model from a burst. The dollar budget protects Acme's money. Content safety screens the prompt. All three
 fire at the gateway, so a blocked call never reaches a model."
 
 | Step | Say | Run | What you should see |
@@ -157,10 +157,10 @@ The counter is not cleared by a redeploy. Wait for the next hour, or use a diffe
 
 ## Block 4: add Claude (15 min)
 
-**Goal:** the Claude deployments the customer already has appear as aliases with the same token limit, budget and content safety.
+**Goal:** the Claude deployments Acme already has appear as aliases with the same token limit, budget and content safety.
 
-**Say:** "Seven of the customer's 22 models are Claude. v2 can't create those deployments, because creating them asks for
-Marketplace attestation details that belong to the customer. So we point at the account that already has them. The script
+**Say:** "Seven of Acme's 22 models are Claude. v2 can't create those deployments, because creating them asks for
+Marketplace attestation details that belong to Acme. So we point at the account that already has them. The script
 imports them and puts the same three controls on each. It follows Microsoft's lab 25."
 
 | Step | Say | Run | What you should see |
@@ -194,7 +194,7 @@ custom role that can read only the tables that hold bodies, and Block 1 assigns 
 | 4 | "Set the retention, after data exists." | `./v2/scripts/set-evidence-retention.ps1 -ResourceGroup $rg -WorkspaceName $o.workspaceName.value` | `OTelLogs keeps 90 days interactive and 2555 days in total`, same for `OTelSpans`. If a table doesn't exist yet it fails with `Could not update` (Block 3 step 9 creates them) |
 | 5 | "Show the archive." | Tab C → the `stev…` storage account → Containers → `gateway-evidence` → Access policy | A time-based retention of 2,555 days, state **Unlocked** |
 
-**Do not lock the archive** until the customer's Legal team decides. Locking is irreversible (GAP-MAP, section 5).
+**Do not lock the archive** until Acme's Legal team decides. Locking is irreversible (GAP-MAP, section 5).
 **TC-60** covers retention.
 
 ---
@@ -204,7 +204,7 @@ custom role that can read only the tables that hold bodies, and Block 1 assigns 
 **Goal:** a pull request fails when a commit has no `AI-Gateway-Key` trailer, no gateway calls in its time window, or was
 served by a model that isn't on the approved list. "Could not check" also fails.
 
-**Say:** "Wael's version always posted success and skipped commits with no trailer. The customer's requirement is the opposite:
+**Say:** "Wael's version always posted success and skipped commits with no trailer. Acme's requirement is the opposite:
 fail closed. The join between a commit and the model calls is still the runtime key plus a time window, so it is
 approximate. What changes is that missing evidence is a failure, not a pass."
 
@@ -232,7 +232,7 @@ Use [docs/GAP-MAP.md](docs/GAP-MAP.md) for the full 40 rows. The five questions 
 
 | Question | Answer | Where |
 |---|---|---|
-| Rolling $200 per 30 days? | **No.** Cost limits use fixed calendar periods (hour, day, week, month, year). v2 builds $200 per month. The customer needs to accept that or Microsoft needs to add rolling | Row 18, Q5 |
+| Rolling $200 per 30 days? | **No.** Cost limits use fixed calendar periods (hour, day, week, month, year). v2 builds $200 per month. Acme needs to accept that or Microsoft needs to add rolling | Row 18, Q5 |
 | Team budgets? | Not pooled. A per-team alias with a shared counter is a workaround and is unverified | Row 20, TC-12 |
 | Session ID on every call? | Not today. Custom header values aren't exported, only claims. `traceparent` is the thing to test | Rows 23, 25, TC-20 |
 | Prompt and response on every call? | Capture is on. Completeness for streamed and failed calls is not proved | Row 22, TC-21 |

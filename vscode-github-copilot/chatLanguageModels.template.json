@@ -1,13 +1,13 @@
 [
   {
-    "name": "Enterprise AI Gateway",
+    "name": "Acme AI Gateway",
     "vendor": "customendpoint",
-    "apiKey": "${input:chat.lm.secret.ai-gateway}",
+    "apiKey": "${input:chat.lm.secret.acme-ai-gateway}",
     "apiType": "responses",
     "models": [
       {
         "id": "gpt-6.1-sol",
-        "name": "gpt-6.1-sol (Enterprise AI Gateway)",
+        "name": "gpt-6.1-sol (Acme AI Gateway)",
         "url": "https://<gateway-host>/default/models/openai/v1/responses",
         "toolCalling": true,
         "vision": false,

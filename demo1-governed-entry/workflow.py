@@ -1,4 +1,4 @@
-"""Support ticket WORKFLOW: summarize -> classify -> draft reply, three model calls through ONE governed endpoint.
+"""Acme ticket WORKFLOW: summarize -> classify -> draft reply, three model calls through ONE governed endpoint.
 
 Each step picks a gateway alias (fast vs premium), not a deployment. Identity is Entra ID (keyless).
 After the alias swap (alias_swap.sh) the same command shows a different "served by" model with zero code change.

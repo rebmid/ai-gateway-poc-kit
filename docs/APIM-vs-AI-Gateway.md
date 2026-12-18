@@ -13,7 +13,7 @@
 | GitHub Copilot in VS Code (BYOK) | Documented end to end (lab 24): OpenAI-compatible `/default/models/openai/v1`, Responses API, one runtime key per developer, token limit + budget per key, usage by key, suspend a key | Reference implementation for enterprise BYOK: https://github.com/microsoft/GitHub-Copilot-BYOK-with-APIM (exact header logging possible) | n/a |
 | Price | 10,000 free requests/month per subscription; from 1 Jan 2027: $500/month per gateway incl. 10M requests, then $20 per additional million | APIM tier pricing | APIM tier pricing |
 
-Notes for the customer
+Notes for Acme
 - Gateways created on the earlier APIM **AIGateway SKU** (`Microsoft.ApiManagement/service`) should move to
   `Microsoft.ApiManagement/aigateways`; the Microsoft Learn CLI quickstart asks to complete that migration before
   15 Jan 2027. Plan the move of model APIs and MCP servers from API Management with the AI Gateway migration guidance.
@@ -23,7 +23,7 @@ Notes for the customer
 - GitHub Copilot scope: with BYOK, chat, agent mode and their utility tasks go through the gateway. Inline
   suggestions/completions, semantic search and embeddings stay on GitHub's service and are governed by GitHub Copilot
   Business/Enterprise policies and usage metrics.
-- If the customer needs exact per-session joins for Copilot (not key + time window), APIM can log a request header directly;
+- If Acme needs exact per-session joins for Copilot (not key + time window), APIM can log a request header directly;
   Azure AI Gateway gives per-developer attribution by key today.
 
 Sources: Azure AI Gateway GA announcement and docs (https://ai.gateway.azure.com/docs), Microsoft Learn

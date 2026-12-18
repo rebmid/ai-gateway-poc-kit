@@ -19,7 +19,7 @@ still the presenter script (what to say, troubleshooting, verify list); this fil
 > **In every new terminal, run this before the kit commands:**
 >
 > ```bash
-> cd "$HOME/Desktop/AI Gateway Session 2/ai-gateway-demo-kit" && source .venv/bin/activate
+> cd "$HOME/Desktop/Acme Session 2/acme-ai-gateway-demo-kit" && source .venv/bin/activate
 > ```
 >
 > The `.venv` folder is created in Part A step 5. Before that, run only the `cd` part.
@@ -62,7 +62,7 @@ Do this once.
    In every new terminal, run this before the kit commands:
 
    ```bash
-   cd "$HOME/Desktop/AI Gateway Session 2/ai-gateway-demo-kit" && source .venv/bin/activate
+   cd "$HOME/Desktop/Acme Session 2/acme-ai-gateway-demo-kit" && source .venv/bin/activate
    ```
 
 **Permissions you need:** **Owner** on the subscription (or Contributor + Role Based Access Control Administrator),
@@ -97,7 +97,7 @@ Do this once.
    | `AZURE_SUBSCRIPTION_ID` | The `sub` value from step 1 |
    | `AZURE_TENANT_ID` | The `tenant` value from step 1 |
    | `LOCATION` | `eastus2` (or `swedencentral`) |
-   | `RESOURCE_GROUP` | Keep `rg-aigw-demo` unless it already exists |
+   | `RESOURCE_GROUP` | Keep `rg-acme-aigw-demo` unless it already exists |
 
    Resource names (gateway, Foundry, Log Analytics) are derived automatically and are unique per subscription.
 
@@ -151,9 +151,9 @@ Do this once. One script creates everything.
 
 1. Open https://ai.gateway.azure.com, select your gateway (name is `GATEWAY_NAME` in `infra/.env.generated`).
 2. **Monitoring → Configure**.
-3. Destination: **Existing Azure Application Insights resource** → pick the `demo-appi-…` resource.
+3. Destination: **Existing Azure Application Insights resource** → pick the `acme-appi-…` resource.
 4. Authentication: **System-assigned managed identity**. Keep **Include recommended token claims** selected.
-5. On **Review and apply**, check: destination `demo-appi-…`, system-assigned identity, and 4 token claims
+5. On **Review and apply**, check: destination `acme-appi-…`, system-assigned identity, and 4 token claims
    (`tid`, `oid`, `appid`, `azp`). Click **Apply**. Current versions of the wizard have no payload capture step;
    it's off by default (if your version shows the option, leave it **OFF**).
 6. Back in the terminal, add the identity claims to the exporter:
@@ -190,7 +190,7 @@ Do this once. One script creates everything.
 
 3. In VS Code: Command Palette → **Chat: Manage Language Models** → **Add Models** → **Custom Endpoint**, and fill
    in what step 1 printed:
-   - Group: `Enterprise AI Gateway`
+   - Group: `Acme AI Gateway`
    - API: `Responses`
    - URL: `https://<gateway-host>/default/models/openai/v1/responses` (the full URL, ending in `/responses`)
    - Model ID: `gpt-6.1-sol` (type it; the gateway has no model list)
@@ -202,7 +202,7 @@ Do this once. One script creates everything.
    "requestHeaders": { "x-ai-client": "vscode-github-copilot" }
    ```
 
-5. Open the Chat panel, pick **gpt-6.1-sol (Enterprise AI Gateway)**, Ask mode, and send "say hi". You should get an answer.
+5. Open the Chat panel, pick **gpt-6.1-sol (Acme AI Gateway)**, Ask mode, and send "say hi". You should get an answer.
 
 ### D4. Create the demo 3 GitHub repo and sample code
 
@@ -246,7 +246,7 @@ Do this once. One script creates everything.
 Run this before every rehearsal and again one hour before the session.
 
 ```bash
-cd "$HOME/Desktop/AI Gateway Session 2/ai-gateway-demo-kit" && source .venv/bin/activate
+cd "$HOME/Desktop/Acme Session 2/acme-ai-gateway-demo-kit" && source .venv/bin/activate
 
 az account get-access-token --scope https://ai.gateway.azure.com/Data.All -o none   # no error = signed in
 python demo1-governed-entry/negative_test.py      # expect 401, 403, 403, 200, 200 (all green)
@@ -265,7 +265,7 @@ Demo 3 checks:
 cd ~/demo/acme-support-tools
 git status                                         # clean
 grep -n "weekday() < 6" src/ticket_sla.py          # the bug is present
-"$HOME/Desktop/AI Gateway Session 2/ai-gateway-demo-kit/demo3-code-provenance/bin/ai-session" status   # no active session
+"$HOME/Desktop/Acme Session 2/acme-ai-gateway-demo-kit/demo3-code-provenance/bin/ai-session" status   # no active session
 git config ai.gatewayKeyName                       # copilot-dev-a
 ```
 
@@ -296,7 +296,7 @@ Terminal in the kit folder, venv active (see the command at the top). Browser ta
 ## Part G: run demo 2 (policy and cost controls)
 
 Terminal in the kit folder, venv active (see the command at the top). Browser tabs: Azure portal → Log Analytics workspace → **Logs**, and Azure portal → **Monitor
-→ Workbooks → AI Gateway usage, cost and chargeback**.
+→ Workbooks → Acme - AI Gateway usage, cost and chargeback**.
 
 | # | Do | Expect |
 |---|---|---|
@@ -329,15 +329,15 @@ code ~/demo/acme-support-tools
 In the VS Code terminal, set these once per terminal:
 
 ```bash
-export KIT="$HOME/Desktop/AI Gateway Session 2/ai-gateway-demo-kit"
+export KIT="$HOME/Desktop/Acme Session 2/acme-ai-gateway-demo-kit"
 source "$KIT/.venv/bin/activate"
 export LAW_WORKSPACE_ID="$(grep '^LAW_CUSTOMER_ID=' "$KIT/infra/.env.generated" | cut -d'"' -f2)"
 ```
 
 | # | Do | Expect |
 |---|---|---|
-| 1 | Command Palette → **Chat: Manage Language Models**. Show the **Enterprise AI Gateway** group and `chatLanguageModels.json`. | URL ending `/responses`, model `gpt-6.1-sol`, key held by VS Code (not in the file) |
-| 2 | Chat panel → model picker → **gpt-6.1-sol (Enterprise AI Gateway)** → **Agent** mode. Show `.vscode/settings.json`. | `"git.addAICoAuthor": "chatAndAgent"` |
+| 1 | Command Palette → **Chat: Manage Language Models**. Show the **Acme AI Gateway** group and `chatLanguageModels.json`. | URL ending `/responses`, model `gpt-6.1-sol`, key held by VS Code (not in the file) |
+| 2 | Chat panel → model picker → **gpt-6.1-sol (Acme AI Gateway)** → **Agent** mode. Show `.vscode/settings.json`. | `"git.addAICoAuthor": "chatAndAgent"` |
 | 3 | `cat src/ticket_sla.py && python -m pytest -q` | `weekday() < 6`, 3 tests pass |
 | 4 | `"$KIT/demo3-code-provenance/bin/ai-session" start` | Session ID, start time, key `copilot-dev-a` |
 | 5 | Agent prompt: *A P2 ticket opened on Friday shows as breached on Saturday. Fix the bug in src/ticket_sla.py and add a pytest test for a ticket opened on Friday.* Approve the edit and the test run. | `< 6` becomes `< 5`, a Friday test is added, pytest passes |
@@ -363,7 +363,7 @@ Steps 7–10 are the same.
 Run after every rehearsal so the live run starts clean.
 
 ```bash
-cd "$HOME/Desktop/AI Gateway Session 2/ai-gateway-demo-kit" && source .venv/bin/activate
+cd "$HOME/Desktop/Acme Session 2/acme-ai-gateway-demo-kit" && source .venv/bin/activate
 ./demo1-governed-entry/alias_swap.sh restore
 ./demo2-policy-cost/policies/reset-demo-counters.sh
 ./vscode-github-copilot/new-developer-key.sh copilot-dev-b --daily-budget 10   # only if you did demo 2 step 5b
@@ -386,7 +386,7 @@ The demo 2 budget uses hourly UTC windows: don't rehearse the budget steps in th
 When the session (or the PoC) is over:
 
 ```bash
-cd "$HOME/Desktop/AI Gateway Session 2/ai-gateway-demo-kit" && source .venv/bin/activate
+cd "$HOME/Desktop/Acme Session 2/acme-ai-gateway-demo-kit" && source .venv/bin/activate
 ./infra/teardown.sh
 ```
 
