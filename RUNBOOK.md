@@ -208,7 +208,7 @@ tables for 2,555 days. Don't lock the evidence archive until Legal decides: lock
 | No rows in Logs | Ingestion takes 3 to 5 minutes. Check step 3 finished |
 | A deployment is denied by policy | Read the policy name in the error and ask the platform team. Don't work around it |
 
-## Tear down
+## Appendix: remove an environment
 
 ```powershell
 az group delete -n $rg --yes
@@ -216,5 +216,4 @@ az consumption budget delete --budget-name "budget-$((Get-Content $params | Conv
 az deployment sub delete -n $name
 ```
 
-The budget lives on the subscription, so it needs its own delete. From 1 January 2027 a gateway costs USD 500 a
-month, so delete non-production environments you're not using.
+The budget lives on the subscription, so it needs its own delete.

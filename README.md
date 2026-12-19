@@ -36,7 +36,7 @@ scripts/
 docs/
   requirements-coverage.md    every Acme row: built, partial or gap
   test-plan.md                what to prove in non-production before production
-RUNBOOK.md                    deploy, verify, operate, tear down
+RUNBOOK.md                    deploy, verify, operate
 ```
 
 ## Deploy
@@ -57,4 +57,4 @@ Copy a parameters template to `infra/parameters/<env>.local.json` and fill in th
 | Log alerts (2), evidence storage | a few dollars |
 | Model calls | per token |
 
-Before 1 January 2027 a non-production environment costs roughly USD 15 to 25 a month plus tokens.
+One environment costs roughly USD 15 to 25 a month plus tokens until 31 December 2026, and about USD 525 a month plus tokens from 1 January 2027, when gateway billing starts.
