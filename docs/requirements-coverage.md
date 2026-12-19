@@ -35,10 +35,10 @@ What this repository covers against Acme's AI Gateway Requirements and Capabilit
 | 19 | Per-credential token and rate limits | BUILT | `tokenLimit` per identity on every alias. Counters across instances or regions are unknown. Lab 25 notes cached tokens barely count toward the limit. |
 | 20 | Team-level budget | GAP | Not used by Acme today ("available, not used"). Overrides do not pool across callers. Not built. |
 | 21 | Budget-exceeded visible to the developer | BUILT | 403 `LlmCostQuotaExceeded`. Lab 25 shows how Claude Code reports it. |
-| 22 | Full prompt and response bodies on every call | PARTIAL | `payloadCapture: true` is a property of the telemetry exporter (`telemetry.bicep`). Completeness for streamed and failed calls, size caps and which table holds the bodies are unknown (TC-21). |
-| 23 | Session ID accepted and stored on every call, all protocols | GAP | Lab 14 says custom header values are not exported. Only claims are. `traceparent` groups requests. Feature request OI-09 is open. |
+| 22 | Full prompt and response bodies on every call | PARTIAL | `payloadCapture: true` is a property of the telemetry exporter (`telemetry.bicep`). Completeness for streamed and failed calls, size caps and which table holds the bodies are unknown (TC-23). |
+| 23 | Session ID accepted and stored on every call, all protocols | GAP | Lab 14 says custom header values are not exported. Only claims are. `traceparent` groups requests. Feature request OI-09 is open. Lab, 19 Dec: the gateway logs no session ID or custom header ([TC-20](evidence-tc20.md)). It does forward `x-session-id` and the tag headers to the backend, such as LiteLLM, but not the developer's key, and it passes no trusted caller identity ([TC-21](evidence-tc21.md)). Proposed fix: LiteLLM behind the gateway records them per developer with each developer's own LiteLLM key ([TC-22](evidence-tc22.md)). |
 | 24 | Session to commit join, fail closed | PARTIAL | The commit hook and CI gate are Acme's and do not change. The gateway side is the Log Analytics workspace CI can query. Because the session ID is not recorded (row 23), the join is key plus time window. CI query latency is unknown (Acme question 10). |
-| 25 | Engagement, purpose and tool tags on the session | GAP | Same header limit as row 23. |
+| 25 | Engagement, purpose and tool tags on the session | GAP | Same header limit as row 23. Lab, 19 Dec: the tag headers reach the backend but not the gateway's logs, and the backend can't trust who sent them ([TC-20](evidence-tc20.md), [TC-21](evidence-tc21.md)). Same proposed fix as row 23 ([TC-22](evidence-tc22.md)). |
 | 26 | Cost attribution by credential, team and model | BUILT | OpenTelemetry to Log Analytics with the key and model on every row. The spend query in RUNBOOK.md adds the team from the `developers` parameter. Figures are estimates (tokens × public price). |
 | 27 | Export to SIEM | SUPPORTED | The data lands in Log Analytics. Sentinel is not enabled here. |
 | 28 | Trace UI for Legal and audit, no KQL | GAP | Prompt bodies are in Log Analytics behind a restricted reader role. A reader without KQL is not built; which tool to use is open (Acme question 9). |
@@ -62,7 +62,7 @@ What this repository covers against Acme's AI Gateway Requirements and Capabilit
 | Gateway uses the Foundry account key (P0) | **BUILT.** `disableLocalAuth: true`, public access off, managed identity. |
 | Keys not tied to Entra, no joiner-mover-leaver (P1) | PARTIAL. See row 16. |
 | No Azure budgets, tags or forecasts (P2) | BUILT. A resource group budget with 50/80/100% alerts, tags inherited from the resource group, a report of resources missing `costCenter`, and alerts on daily gateway spend and on blocked calls. |
-| Capture completeness not proved (P1) | TEST. TC-21. |
+| Capture completeness not proved (P1) | TEST. TC-23. |
 | Retention: Log Analytics 30 days against a seven-year position (P1) | PARTIAL. Total retention to 2,555 days fits the CLI limit (max 2,556). The archive is write-once but **Unlocked** until Legal decides. Locking is irreversible. |
 | No diagnostics on Foundry, no Activity Log export (P1) | NOT BUILT. An AVM diagnostic-setting module exists. |
 | No SIEM (P1) | NOT BUILT. See row 27. |

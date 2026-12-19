@@ -5,11 +5,11 @@
 //
 // OPEN QUESTION (docs/QUESTIONS-FOR-MICROSOFT.md, Q4): which table carries the bodies, OTelLogs or OTelSpans, and
 // does that same table carry the usage rows finance needs? If it does, a table-level role cannot separate the two
-// and the design needs a second workspace or a data collection rule transform. Run TC-21 and look before relying
+// and the design needs a second workspace or a data collection rule transform. Run TC-23 and look before relying
 // on this role.
 targetScope = 'resourceGroup'
 
-@description('Tables that may contain prompt or response bodies. Confirm with TC-21, then trim.')
+@description('Tables that may contain prompt or response bodies. Confirm with TC-23, then trim.')
 param payloadTables array = [ 'OTelLogs', 'OTelSpans' ]
 
 @description('Object IDs of the people or group that may read prompt and response bodies (for example Legal and the evidence owners).')

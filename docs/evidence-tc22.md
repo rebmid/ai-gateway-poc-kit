@@ -1,0 +1,67 @@
+# TC-22: can LiteLLM behind the gateway know who is calling?
+
+Rows 23, 25 and 26 of [requirements-coverage.md](requirements-coverage.md). Follows TC-20 and TC-21.
+
+## Why
+
+TC-20 ([evidence-tc20.md](evidence-tc20.md)) showed the gateway logs no session ID and none of the client tags.
+TC-21 ([evidence-tc21.md](evidence-tc21.md)) showed it does forward those headers to a backend, but not the
+developer's key, and it adds no trusted caller identity. So LiteLLM, which Acme already runs, could record the session
+and tags but could not tell who sent them.
+
+## The fix under test
+
+Keep Acme's design: the gateway at the edge, LiteLLM behind it. Each developer sends two credentials:
+
+| Header | Checked by | Gives |
+|---|---|---|
+| `Authorization: Bearer <gateway key>` | The gateway | Gateway budget, token limit, gateway logs |
+| `x-litellm-api-key: <the developer's LiteLLM key>` | LiteLLM (`litellm_key_header_name`) | Who the developer is in LiteLLM's spend log |
+| `x-session-id`, `x-client-engagement`, `x-purpose`, `x-tool` | LiteLLM (`extra_spend_tag_headers`) | Session and tags on each spend row |
+
+```
+developer ──both keys + session and tags──▶ AI Gateway (alias tc22-litellm, USD budget)
+          ──private network──▶ LiteLLM v1.114.2 (internal Container App) ──managed identity──▶ Foundry gpt-5-mini
+```
+
+LiteLLM is reachable only inside the virtual network, so calls reach it only through the gateway. The gateway's own
+backend header is not a LiteLLM key, so a call with no developer key gets nothing from LiteLLM.
+
+Template: [`infra/test/tc22-litellm.bicep`](../infra/test/tc22-litellm.bicep). Run: [`infra/test/tc22-litellm.ps1`](../infra/test/tc22-litellm.ps1).
+
+## What passes
+
+| Id | Case | Pass if |
+|---|---|---|
+| A1, A2 | Gateway key + the developer's LiteLLM key + session and tags | 200, and LiteLLM's spend rows show user `dev-example-two`, the session ID and all four tags |
+| B1 | Gateway key, no LiteLLM key | 401 from LiteLLM |
+| B2 | Gateway key + a made-up LiteLLM key | 401 from LiteLLM |
+| B3 | LiteLLM key, no gateway key | 401 from the gateway |
+| C1 | Keep calling with a USD 0.02 gateway budget on the test key | 403 `LlmCostQuotaExceeded` from the gateway |
+
+If C1 runs out of calls with no stop, the gateway doesn't price calls to a custom provider, and the budget has to
+come from LiteLLM's own per-key budgets for this route.
+
+## Results
+
+<!-- results:start -->
+Not run yet.
+<!-- results:end -->
+
+## Limits
+
+- The developer's two keys aren't tied together. A developer holding someone else's LiteLLM key could send it with
+  their own gateway key. Tying them needs the gateway to pass the caller's key ID to the backend (the request in
+  TC-21).
+- Anything inside the virtual network can call LiteLLM directly with a LiteLLM key, skipping the gateway budget.
+  Production needs LiteLLM to check the gateway's header, or a network rule that allows only the gateway's subnet.
+- LiteLLM's keys and spend log live in a Postgres sidecar with no disk: a restart loses them. Fine for a test only.
+- One protocol (chat completions), non-streamed.
+- TC-21 reached a public backend. This is the first test of a custom provider over the gateway's private backend
+  subnet. If A1 never answers 200, check that first.
+
+## Remove the test
+
+`./infra/test/tc22-litellm.ps1 -Cleanup` removes every test piece and puts the gateway budget back as the main
+deployment defines it. Run it before redeploying `infra/main.bicep`, because the main template's virtual network
+removes the test subnet and the redeploy fails while the subnet is in use.

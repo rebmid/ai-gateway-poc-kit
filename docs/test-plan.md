@@ -13,9 +13,11 @@ What has to be proved in a real subscription, non-production first. Nothing has 
 | TC-11 | 18 | Check the window | Confirm it is a calendar month, not 30 rolling days, and tell Acme |
 | TC-13 | 15, 26 | Run the spend query in RUNBOOK.md after calls from two developers in different teams | Spend per key, team and model, matching the calls |
 | TC-14 | 5.2 | Check the resource group budget, inherited tags and the two log alerts after a blocked call | Tags on every resource, the blocked-call alert fires, the budget shows actual spend |
-| TC-20 | 23 | Send a client session header and a `traceparent` on all three protocols | Find out whether either is recorded, on streamed and failed calls too |
-| TC-21 | 22 | With payload capture on, make streamed, non-streamed and failed calls on all three protocols | Every call has a full prompt and response, or the incomplete cases are listed. Record the table and the size cap |
-| TC-22 | 22 | Try to read a prompt body as someone who is not in the prompt reader role | Denied. If the same table also holds usage rows, record that the role cannot separate them |
+| TC-20 | 23, 25 | Send a client session header and tags through the gateway, then search every table | Done 19 Dec: not recorded anywhere, `SessionId` empty. [evidence-tc20.md](evidence-tc20.md). Streamed, Responses and Anthropic calls and `traceparent` still to check |
+| TC-21 | 23, 25 | Send the same headers to an echo backend behind the gateway | Done 19 Dec: all four forwarded, the developer key is not. [evidence-tc21.md](evidence-tc21.md) |
+| TC-22 | 23, 25, 26 | LiteLLM behind the gateway (`infra/test/tc22-litellm.ps1`): a developer LiteLLM key in `x-litellm-api-key`, a missing or made-up key, then spend past a tiny gateway budget | 200 with the developer, session and tags in LiteLLM's spend log; 401 for the bad keys; 403 `LlmCostQuotaExceeded` from the gateway. [evidence-tc22.md](evidence-tc22.md) |
+| TC-23 | 22 | With payload capture on, make streamed, non-streamed and failed calls on all three protocols | Every call has a full prompt and response, or the incomplete cases are listed. Record the table and the size cap |
+| TC-24 | 22 | Try to read a prompt body as someone who is not in the prompt reader role | Denied. If the same table also holds usage rows, record that the role cannot separate them |
 | TC-30 | 30 | Send a prompt over the content safety threshold on OpenAI, Anthropic and Responses bodies | 400 on each, or the uncovered ones are listed |
 | TC-31 | 31 | Put a fake secret in a model prompt and in an MCP tool call | Tool call is denied by the hook (lab 30). Model prompt: record whether anything stops it |
 | TC-41 | 24 | Time the log query after a call | Record the delay between the call and the row being queryable, and compare it with how long Acme's CI gate waits |
