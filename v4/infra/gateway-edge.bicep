@@ -64,6 +64,7 @@ var costPolicyId = 'acme-developer-budget'
 var foundryAccountName = last(split(foundryAccountId, '/'))
 var viaLitellm = routeVia == 'litellm'
 
+// Raw resources on purpose: there is no AVM module for Microsoft.ApiManagement/aigateways yet.
 resource gateway 'Microsoft.ApiManagement/aigateways@2026-11-01' = {
   name: gatewayName
   location: location

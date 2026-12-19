@@ -26,6 +26,8 @@ var promptReaderActions = concat(
   map(payloadTables, t => 'Microsoft.OperationalInsights/workspaces/query/${t}/read')
 )
 
+// Raw resource on purpose: the AVM role-definition module (avm/ptn/authorization/role-definition) deploys only at
+// management group scope, and this role must be scoped to the resource group.
 resource promptReaderRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: guid(resourceGroup().id, 'gateway-prompt-reader')
   properties: {
@@ -39,16 +41,16 @@ resource promptReaderRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' =
   }
 }
 
-resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
-  name: workspaceName
-}
+var workspaceId = resourceId('Microsoft.OperationalInsights/workspaces', workspaceName)
 
-resource assignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for principalId in promptReaderPrincipalIds: {
-  scope: workspace
-  name: guid(workspace.id, principalId, promptReaderRole.id)
-  properties: {
+module assignments 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = [for (principalId, i) in promptReaderPrincipalIds: {
+  name: 'prompt-reader-${i}'
+  params: {
+    resourceId: workspaceId
+    name: guid(workspaceId, principalId, promptReaderRole.id)
     principalId: principalId
     roleDefinitionId: promptReaderRole.id
+    roleName: 'Gateway Prompt Reader'
   }
 }]
 

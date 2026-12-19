@@ -218,6 +218,7 @@ module vault 'br/public:avm/res/key-vault/vault:0.15.0' = {
       { name: 'litellm-master-key', value: litellmMasterKey }
       { name: 'litellm-salt-key', value: litellmSaltKey }
       { name: 'litellm-key-for-gateway', value: litellmKeyForGateway }
+      { name: 'redis-password', value: redisDatabase.listKeys().primaryKey }
       {
         name: 'database-url'
         value: 'postgresql://${postgresAdmin}:${postgresAdminPassword}@${postgresServerName}.postgres.database.azure.com:5432/${databaseName}?sslmode=require'
@@ -239,18 +240,6 @@ module vault 'br/public:avm/res/key-vault/vault:0.15.0' = {
   }
 }
 
-resource vaultRef 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
-  name: kvName
-  dependsOn: [ vault ]
-}
-
-resource redisSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
-  parent: vaultRef
-  name: 'redis-password'
-  properties: {
-    value: redisDatabase.listKeys().primaryKey
-  }
-}
 
 // ---- Container Apps environment ----
 module environment 'br/public:avm/res/app/managed-environment:0.17.1' = {
@@ -300,7 +289,7 @@ var langfuseEnv = empty(langfuseHost) ? [] : [
 
 module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
   name: 'litellm-app'
-  dependsOn: [ redisSecret, mediaRole, coreRole, envDns ]
+  dependsOn: [ mediaRole, coreRole, envDns ]
   params: {
     name: 'ca-litellm-${baseName}'
     location: location

@@ -220,6 +220,8 @@ module evidence 'br/public:avm/res/storage/storage-account:0.33.4' = {
 }
 
 // ---- Application Insights with OTLP ingestion (as in v2) ----
+// Raw resource on purpose: the AVM module (avm/res/insights/component 0.8.0) has no parameter for
+// AzureMonitorWorkspaceIngestionMode, which the gateway's OTLP export needs.
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
   name: 'appi-${baseName}-${suffix}'
   location: location

@@ -100,15 +100,19 @@ param promptReaderPrincipalIds array = []
 
 var rgName = 'rg-${environmentName}-aigw'
 
-resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: rgName
-  location: location
-  tags: tags
+module rg 'br/public:avm/res/resources/resource-group:0.4.4' = {
+  name: 'v4-resource-group'
+  params: {
+    name: rgName
+    location: location
+    tags: tags
+  }
 }
 
 module foundation '../../v3/infra/foundation.bicep' = {
   name: 'v4-foundation'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     baseName: environmentName
     location: location
@@ -121,7 +125,8 @@ module foundation '../../v3/infra/foundation.bicep' = {
 
 module litellm 'litellm-behind.bicep' = {
   name: 'v4-litellm'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     baseName: environmentName
     location: location
@@ -157,7 +162,8 @@ module litellm 'litellm-behind.bicep' = {
 
 module gateway 'gateway-edge.bicep' = {
   name: 'v4-gateway'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     gatewayName: gatewayName
     location: location
@@ -179,7 +185,8 @@ module gateway 'gateway-edge.bicep' = {
 
 module finops '../../v3/infra/finops.bicep' = {
   name: 'v4-finops'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     baseName: environmentName
     location: location
@@ -192,7 +199,8 @@ module finops '../../v3/infra/finops.bicep' = {
 
 module access '../../v2/infra/access.bicep' = {
   name: 'v4-access'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     workspaceName: foundation.outputs.workspaceName
     promptReaderPrincipalIds: promptReaderPrincipalIds
@@ -232,7 +240,7 @@ module budgetForecast 'br/public:avm/res/consumption/budget:0.3.8' = {
   }
 }
 
-output resourceGroupName string = rg.name
+output resourceGroupName string = rg.outputs.name
 output gatewayName string = gateway.outputs.gatewayName
 output gatewayId string = gateway.outputs.gatewayId
 output gatewayPrincipalId string = gateway.outputs.gatewayPrincipalId

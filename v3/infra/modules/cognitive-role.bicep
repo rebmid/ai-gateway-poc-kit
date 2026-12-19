@@ -1,5 +1,6 @@
-// Gives one identity a role on one Foundry account. Default role is Foundry User, the role Microsoft's AI Gateway
-// lab 02 gives the gateway (role ID 53ca6127-db72-4b80-b1b0-d745d6d5456d, taken from that lab).
+// Gives one identity a role on one Foundry account, through the AVM resource-scoped role assignment pattern module.
+// Default role is Foundry User, the role Microsoft's AI Gateway lab 02 gives the gateway
+// (role ID 53ca6127-db72-4b80-b1b0-d745d6d5456d, taken from that lab).
 targetScope = 'resourceGroup'
 
 param accountName string
@@ -10,16 +11,16 @@ param assignmentSeed string
 
 param roleDefinitionId string = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
 
-resource account 'Microsoft.CognitiveServices/accounts@2025-04-01-preview' existing = {
-  name: accountName
-}
+var accountId = resourceId('Microsoft.CognitiveServices/accounts', accountName)
 
-resource roleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: account
-  name: guid(account.id, assignmentSeed, principalId, roleDefinitionId)
-  properties: {
+module roleAssignment 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
+  name: take('role-${uniqueString(accountId, assignmentSeed, principalId, roleDefinitionId)}', 64)
+  params: {
+    resourceId: accountId
+    name: guid(accountId, assignmentSeed, principalId, roleDefinitionId)
     principalId: principalId
     principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleDefinitionId)
+    roleDefinitionId: roleDefinitionId
+    roleName: 'Foundry User'
   }
 }
