@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "gatewayAllowedCidrs": { "value": [ "203.0.113.0/24" ] },
+    "developerPrivateCidrs": { "value": [ "10.80.0.0/16" ] },
+    "operatorCidrs": { "value": [ "203.0.113.10" ] },
+    "operatorPrincipalIds": { "value": [ "<object id of the platform team group>" ] },
+    "developers": {
+      "value": [
+        { "key": "dev-example-one", "team": "platform" },
+        { "key": "dev-example-two", "team": "delivery", "monthlyUsd": 300 }
+      ]
+    },
+    "developerMonthlyUsd": { "value": 200 },
+    "monthlyBudget": { "value": 7000 },
+    "dailySpendAlertUsd": { "value": 400 },
+    "langfuseHost": { "value": "" },
+    "mediaDeployments": { "value": [] }
+  }
+}

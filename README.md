@@ -1,6 +1,6 @@
 # Acme – Session 2 demo kit: Azure AI Gateway
 
-> Based on the AI Gateway demo kit by Wael Kdouh (Microsoft). The `v2/` folder is the rebuild: see [v2/RUNBOOK.md](v2/RUNBOOK.md). The `v3/` folder is the recommended production shape, LiteLLM in front of AI Gateway with full cost coverage: see [v3/README.md](v3/README.md).
+> Based on the AI Gateway demo kit by Wael Kdouh (Microsoft). The `v2/` folder is the rebuild: see [v2/RUNBOOK.md](v2/RUNBOOK.md). `v4/` is the shape Acme asked for, AI Gateway at the edge with LiteLLM behind it: see [v4/README.md](v4/README.md) and its gaps list. `v3/` is the reverse (LiteLLM in front), kept for comparison.
 
 This is a deployable, presenter-ready kit for session 2 of the Acme AI gateway engagement. It follows
 session 1 (19 Nov, APIM `llm-*` policies). There are three demos, each mapped to an agenda item, plus the GitHub

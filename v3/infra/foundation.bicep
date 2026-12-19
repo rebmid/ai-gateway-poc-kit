@@ -244,6 +244,7 @@ output workspaceResourceId string = workspace.outputs.resourceId
 output workspaceName string = workspace.outputs.name
 output foundryCoreId string = foundryCore.outputs.resourceId
 output foundryCoreName string = foundryCore.outputs.name
+output foundryCoreEndpoint string = foundryCore.outputs.endpoint
 output foundryMediaId string = foundryMedia.outputs.resourceId
 output foundryMediaName string = foundryMedia.outputs.name
 output foundryMediaEndpoint string = foundryMedia.outputs.endpoint
