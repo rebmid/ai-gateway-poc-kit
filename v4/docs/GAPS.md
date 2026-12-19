@@ -6,7 +6,7 @@ v4 follows the shape in Acme's requirements: "That is why Acme wants APIM at the
 
 | ID | Gap | Rows | Why | What v4 does about it |
 |-|-|-|-|-|
-| G1 | The developer budget resets on the 1st of the month, not on a rolling 30 days | 18 | The gateway's cost limit periods are hour, day, week, month and year, all fixed calendar windows | USD 200 per calendar month per key. Acme decides whether a calendar month is acceptable. |
+| G1 | The developer budget resets on the 1st of the month, not on a rolling 30 days | 18 | The gateway's cost limit periods are hour, day, week, month and year, all fixed calendar windows | USD 200 per calendar month per key. **Accepted (19 December 2026): a calendar month is fine; no rolling 30-day window is needed.** |
 | G2 | Images and rerank are outside the gateway, so the USD 200 is not "across all modalities" | 5, 6, 18 | The gateway's model routes are v1/chat/completions, v1/responses, v1/messages and v1/embeddings only | Developers keep a LiteLLM key for images and rerank only, with its own rolling 30-day budget (USD 50 by default). Two budgets per person, not one. |
 | G3 | The gateway may not price models it reaches through LiteLLM (**untested**) | 18, 26 | Gateway models have no price field; the gateway estimates cost from provider-reported tokens and public pricing, and nothing says that works for a custom provider | Model names match public names so a lookup can work. If ET-01 fails, set `routeVia=foundry`: the gateway calls Foundry directly and prices it, and LiteLLM drops out of the text path (see G8). |
 | G4 | Whether Claude calls are counted against the budget (**untested**) | 18 | Not stated in the labs or release notes | ET-02 |
@@ -47,7 +47,7 @@ Researched on 19 December 2026 against the AI Gateway 2026-11-01 schema, Microso
 | G4 | Yes, Foundry path (lab 25) | Closed with `routeVia=foundry`; ET-02 confirms |
 | G11 | Yes, in Claude Code OpenTelemetry (`session.id`, `user.email`, `cost_usd`, `request_id`), enforceable by managed settings | Send Claude Code telemetry to the same App Insights; provenance no longer depends on header passthrough |
 | G9 | Mostly (lab 23: streamed usage recorded without `include_usage`; Anthropic streaming fixed) | Keep ET-05 |
-| G1 | No (fixed calendar windows, lab 07) | Accept; add a daily cap beside the monthly one (ET-12) |
+| G1 | No (fixed calendar windows, lab 07) | **Accepted:** calendar month is fine. The daily cap stays optional (ET-12). |
 | G2 | No route (Microsoft's lab 17 also leaves images on APIM) | Sync job: lower each gateway override by the developer's LiteLLM spend |
 | G6 | Partly (keys can be `suspended`, lab 10) | `team-spend.py --enforce`: suspend an over-budget team's keys, reactivate on the 1st |
 | G5 | Yes (alias `when` on `authorization.key.resource.name`, lab 27) | Key names by tier plus conditions on Opus backends |
@@ -75,7 +75,7 @@ Each row of Acme's requirements document, checked against v4 as built now. **Bui
 | System message | 13 | Partly | With `routeVia=litellm`, LiteLLM injects it. Otherwise only Claude Code gets it, through the managed CLAUDE.md, which is an instruction file, not a per-request system message. Codex and OpenCode don't. |
 | Per-developer credential, team on credential | 14, 15 | Built | Gateway key per developer in Key Vault; team in the display name. |
 | Entra for callers, admin SSO | 16, 17 | Partly / Built | Apps use Entra. Coding agents still use keys, as Acme expected. |
-| USD per developer across models and modalities, hard stop | 18, constraint 3 | **Partly** | Hard stop and per-person dollars: built. Across modalities: built through the sync, with lag. Rolling 30 days: **not met**, calendar month only (daily cap optional). Overshoot possible under concurrency (lab 07). |
+| USD per developer across models and modalities, hard stop | 18, constraint 3 | **Partly** | Hard stop and per-person dollars: built. Across modalities: built through the sync, with lag. Calendar month instead of rolling 30 days: **accepted** (19 December 2026). Overshoot possible under concurrency (lab 07). |
 | Rate limits | 19 | Built | Per key at the gateway. One quota across regions is still question 3. |
 | Team budget | 20 | Built | Hard stop by suspending keys, up to 15 minutes behind. |
 | Budget error visible to the developer | 21 | **Not met** | Claude Code still shows the 403 as a sign-in error. The platform team now gets an alert at 80 percent and 100 percent; developers aren't emailed. |
@@ -107,5 +107,5 @@ Each row of Acme's requirements document, checked against v4 as built now. **Bui
 2. **Content safety and guardrails (rows 29 to 31).** Nothing blocks Claude prompts today. ET-11 decides whether a gateway hook can.
 3. **Multi-region (row 33, section 2.1).** Not built, and the budget-across-gateways answer has to come from Microsoft.
 4. **Protocol fidelity (rows 1 to 3).** Plausible but unproved. ET-17.
-5. **Budget semantics (rows 18 and 21).** Calendar month, not rolling; misleading error for Claude Code; up to 15 minutes of lag across modalities.
+5. **Budget behaviour (rows 18 and 21).** Misleading error for Claude Code; up to 15 minutes of lag across modalities. (Calendar month is accepted.)
 6. **Second door for images and rerank (rows 5, 6, 8).** Works, but it isn't the Microsoft layer and needs a second key.
