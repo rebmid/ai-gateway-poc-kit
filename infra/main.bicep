@@ -59,7 +59,7 @@ param models array = [
   { name: 'gpt-5.4-nano', model: 'gpt-5.4-nano', version: '2026-03-17', apis: [ 'chat', 'responses' ] }
   { name: 'gpt-5.1', model: 'gpt-5.1', version: '2025-11-13', apis: [ 'chat', 'responses' ] }
   { name: 'gpt-5-mini', model: 'gpt-5-mini', version: '2025-08-07', apis: [ 'chat', 'responses' ] }
-  { name: 'o4-mini', model: 'o4-mini', version: '2025-04-16', apis: [ 'chat', 'responses' ] }
+  { name: 'gpt-5.6-terra', model: 'gpt-5.6-terra', version: '2026-07-09', apis: [ 'chat', 'responses' ] }
   // Embeddings (row 4: three aliases)
   { name: 'text-embedding-3-large', model: 'text-embedding-3-large', version: '1', apis: [ 'embeddings' ] }
   { name: 'text-embedding-3-small', model: 'text-embedding-3-small', version: '1', apis: [ 'embeddings' ] }

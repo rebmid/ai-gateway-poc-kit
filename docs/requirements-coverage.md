@@ -21,7 +21,7 @@ What this repository covers against Acme's AI Gateway Requirements and Capabilit
 | 5 | Image generation and edit, with per-image cost | UNKNOWN | The schema's example API list has no image API. Nothing found on per-image cost. |
 | 6 | Rerank (Cohere) | UNKNOWN | A `Custom` provider type exists. Nothing found on rerank. |
 | 7 | Protocol translation | NOT NEEDED | Acme does not use it today. |
-| 8 | One catalogue, 22 aliases | PARTIAL | 19 of Acme's 22 aliases are mirrored on one host: 2 Responses (Codex models), 7 chat, 3 embeddings, and 7 Claude added by `scripts/import-claude.ps1`. The 3 image aliases and Cohere rerank can't be published because the gateway has no route for them (rows 5, 6). Alias names are in the parameters files, so Acme's exact names can be swapped in. |
+| 8 | One catalogue, 22 aliases | PARTIAL | 18 of Acme's 22 aliases are mirrored on one host: 2 Responses (Codex models), 7 chat, 3 embeddings, and 6 Claude added by `scripts/import-claude.ps1` (every current Azure-hosted Claude model that isn't retiring soon). The 3 image aliases and Cohere rerank can't be published because the gateway has no route for them (rows 5, 6). Alias names are in the parameters files, so Acme's exact names can be swapped in. |
 | 9 | Stable alias, backend can change | BUILT | Aliases in `infra/modules/gateway.bicep`. |
 | 10 | Declarative lifecycle and drift detection | PARTIAL | Bicep is the declaration. A scheduled `what-if` is the likely drift check. Not built, and `what-if` support for the new resource type is unverified. |
 | 11 | Model allow-list per caller | SUPPORTED | Runtime roles can be granted on one alias (lab 11). Not built here. |

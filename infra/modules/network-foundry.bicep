@@ -133,6 +133,9 @@ module evidence 'br/public:avm/res/storage/storage-account:0.33.4' = {
       }
     }
     blobServices: {
+      // Version-level (account) WORM requires blob versioning. The AVM default turns versioning off, which Azure
+      // rejects with ConflictFeatureEnabled, so it is set on explicitly.
+      isVersioningEnabled: true
       containers: [
         {
           name: 'gateway-evidence'

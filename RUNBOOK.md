@@ -21,18 +21,28 @@ Register the resource providers once per subscription:
   ForEach-Object { az provider register -n $_ --wait }
 ```
 
-Check the region offers every model in the parameters file (Foundry also needs GlobalStandard quota for each):
+Check every model in the parameters file is offered in the region and is not deprecated or retiring within 90
+days (Foundry also needs GlobalStandard quota for each):
 
 ```powershell
 $region = (Get-Content $params | ConvertFrom-Json).parameters.location.value
-$available = az cognitiveservices model list -l $region --query "[].{n:model.name, v:model.version}" -o json | ConvertFrom-Json
+$cutoff = (Get-Date).AddDays(90)
+$catalog = az cognitiveservices model list -l $region -o json | ConvertFrom-Json
 (Get-Content $params | ConvertFrom-Json).parameters.models.value | ForEach-Object {
-  $m = $_; $ok = $available | Where-Object { $_.n -eq $m.model -and $_.v -eq $m.version }
-  '{0,-26} {1}' -f $m.name, ($(if ($ok) { 'available' } else { 'NOT AVAILABLE in ' + $region }))
+  $m = $_
+  $hit = $catalog | Where-Object { $_.model.name -eq $m.model -and $_.model.version -eq $m.version } | Select-Object -First 1
+  $retire = $hit.model.deprecation.inference
+  $state = if (-not $hit) { "NOT OFFERED in $region" }
+    elseif ($hit.model.lifecycleStatus -match 'Deprecat') { "DEPRECATED ($($hit.model.lifecycleStatus), $retire)" }
+    elseif ($retire -and [datetime]$retire -lt $cutoff) { "RETIRING $retire" }
+    else { 'ok' }
+  '{0,-26} {1}' -f $m.name, $state
 }
 ```
 
-If a model is not available, pick another region, or remove that model from the parameters file.
+Every line must say `ok`. Otherwise replace that model with the one Microsoft names on the
+[model retirement schedule](https://learn.microsoft.com/azure/foundry/openai/concepts/model-retirement-schedule),
+or remove it from the parameters file.
 
 ## 2. Deploy
 
@@ -87,17 +97,18 @@ rest of [docs/test-plan.md](docs/test-plan.md). In non-production, `dev-example-
 ## 6. Add Claude
 
 Claude deployments need Marketplace terms that belong to Acme, so the template doesn't create them. The simplest
-path: in the Foundry portal, open the account this template created (`$o.foundryName.value`), deploy these seven
+path: in the Foundry portal, open the account this template created (`$o.foundryName.value`), deploy these six
 Claude models (Global Standard) and accept the terms: claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5,
-claude-opus-5, claude-sonnet-5, claude-opus-4-8, claude-haiku-4-5. They mirror Acme's seven Claude aliases; use
-Acme's own names if they differ. The gateway's identity already has access to that account. Then publish them with
+claude-opus-5, claude-sonnet-5, claude-opus-4-8. They are every Azure-hosted Claude model that is GA and not
+retiring soon (claude-haiku-4-5 retires 2027-02-22, claude-opus-5-5-fast 2027-01-15). Acme has seven Claude aliases;
+use Acme's own names when they share them. The gateway's identity already has access to that account. Then publish them with
 the same budget, token limit and content safety:
 
 ```powershell
 az extension add -n aigateway --upgrade
 ./scripts/import-claude.ps1 -ResourceGroup $rg -GatewayName $gw `
   -FoundryResourceGroup $rg -FoundryAccount $o.foundryName.value `
-  -Deployments 'claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5','claude-opus-5','claude-sonnet-5','claude-opus-4-8','claude-haiku-4-5' `
+  -Deployments 'claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5','claude-opus-5','claude-sonnet-5','claude-opus-4-8' `
   -PoliciesJson ($o.aliasPolicies.value | ConvertTo-Json -Depth 6 -Compress)
 ```
 

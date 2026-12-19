@@ -14,7 +14,7 @@ developer or agent ──key──▶ Azure AI Gateway ──managed identity, p
 | Area | Resources | Acme rows |
 |---|---|---|
 | Gateway | AI Gateway, Foundry provider, one alias per model, one key per developer with the team on the key | 8, 9, 14, 15 |
-| Model catalogue | Mirrors Acme's mix: 2 Responses aliases (Codex models), 7 chat, 3 embeddings, plus 7 Claude added after deployment. Names live in the parameters files. Images and rerank have no gateway route yet | 1 to 8 |
+| Model catalogue | Mirrors Acme's mix: 2 Responses aliases (Codex models), 7 chat, 3 embeddings, plus 6 Claude added after deployment. Names live in the parameters files. Images and rerank have no gateway route yet | 1 to 8 |
 | Controls on every alias | USD budget per developer per calendar month (403 when reached), token limit per developer (429), content safety (400) | 18, 19, 21, 30 |
 | Foundry | One account with local auth off and public access off, reached through a private endpoint by the gateway's managed identity | 32, 35 |
 | Network | VNet with the gateway's outbound subnet and the private endpoint subnet, private DNS zones | 35 |
