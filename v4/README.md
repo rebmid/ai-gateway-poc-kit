@@ -29,8 +29,8 @@ Every resource is deployed through an Azure Verified Module except these three, 
 
 | Raw resource | Why there is no AVM module here |
 |-|-|
-| AI Gateway (`Microsoft.ApiManagement/aigateways` and its keys, providers, models and aliases) | No AVM module exists for the standalone AI Gateway. |
-| Application Insights (`v3/infra/foundation.bicep`) | `avm/res/insights/component` 0.8.0 has no parameter for `AzureMonitorWorkspaceIngestionMode`, which OTLP export needs. |
-| Prompt-reader custom role (`v2/infra/access.bicep`) | `avm/ptn/authorization/role-definition` deploys only at management group scope; this role is scoped to the resource group. |
+| AI Gateway (`Microsoft.ApiManagement/aigateways` and its keys, providers, models and aliases) | No AVM module is published yet. One is in progress: module proposal Azure/Azure-Verified-Modules#3097 and pull request Azure/bicep-registry-modules#7576 (`avm/res/api-management/aigateway` 0.1.0, open and unmerged as of 2026-12-19). The draft targets `2025-09-01-preview` rather than GA `2026-11-01`, and its sealed policy types have no `costLimit` `overrides`, no `requestRateLimit`, and require a non-empty `counterKey`. v4 needs all three, so swap to it once it is published with those. |
+| Application Insights (`v3/infra/foundation.bicep`) | `avm/res/insights/component` 0.8.0 has no parameter for `AzureMonitorWorkspaceIngestionMode`, which OTLP export needs. No open issue or pull request adds it (checked 2026-12-19). |
+| Prompt-reader custom role (`v2/infra/access.bicep`) | `avm/ptn/authorization/role-definition` deploys only at management group scope; this role is scoped to the resource group. No open proposal adds a resource-group-scope version (checked 2026-12-19). |
 
 The resource group, role assignments and Key Vault secrets all go through AVM (`resources/resource-group`, `ptn/authorization/resource-role-assignment`, and the vault module's `secrets`).
