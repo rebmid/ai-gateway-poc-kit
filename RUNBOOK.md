@@ -82,18 +82,82 @@ rest of [docs/test-plan.md](docs/test-plan.md). In non-production, `dev-example-
 
 ## 6. Add Claude
 
-Claude deployments need Marketplace terms that belong to Acme, so the template doesn't create them. Publish Acme's
-existing Claude deployments with the same budget, token limit and content safety:
+Claude deployments need Marketplace terms that belong to Acme, so the template doesn't create them. The simplest
+path: in the Foundry portal, open the account this template created (`$o.foundryName.value`), deploy the Claude
+models there and accept the terms. The gateway's identity already has access to that account. Then publish them with
+the same budget, token limit and content safety:
 
 ```powershell
 az extension add -n aigateway --upgrade
 ./scripts/import-claude.ps1 -ResourceGroup $rg -GatewayName $gw `
-  -FoundryResourceGroup '<rg of the Claude account>' -FoundryAccount '<account>' `
+  -FoundryResourceGroup $rg -FoundryAccount $o.foundryName.value `
   -Deployments 'claude-sonnet-5-5','claude-opus-5-5' `
   -PoliciesJson ($o.aliasPolicies.value | ConvertTo-Json -Depth 6 -Compress)
 ```
 
-## 7. Operate
+## 7. Run it end to end with a coding agent
+
+This is what an Acme developer does every day (rows 1 to 3, 14, 18, 21, 22, 26). Use the non-production
+environment and the key for `dev-example-two`: its USD 5 budget runs out during the session, so you see the stop.
+
+**a. Set up the agent** in the same PowerShell session, so `$o` and `$key` (from step 4) are still set.
+
+| Agent | Setup |
+|---|---|
+| Claude Code (needs step 6) | `$env:ANTHROPIC_BASE_URL = $o.anthropicBaseUrl.value`<br>`$env:ANTHROPIC_AUTH_TOKEN = $key`<br>`$env:ANTHROPIC_MODEL = 'claude-sonnet-5-5'`<br>`$env:ANTHROPIC_DEFAULT_HAIKU_MODEL = 'claude-haiku-5-5'` (or another alias you published)<br>then run `claude` |
+| Codex | `$env:ACME_GATEWAY_KEY = $key`, then add the block below to `~/.codex/config.toml` and run `codex` |
+| OpenCode | `$env:ACME_GATEWAY_KEY = $key`, then put the JSON below in `opencode.json` in the project folder and run `opencode` |
+
+```toml
+# ~/.codex/config.toml (Responses API, row 2)
+model = "gpt-5-mini"
+model_provider = "acme-gateway"
+
+[model_providers.acme-gateway]
+name = "Acme AI Gateway"
+base_url = "https://<gateway host>/default/models/openai/v1"
+env_key = "ACME_GATEWAY_KEY"
+wire_api = "responses"
+```
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "acme-gateway": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Acme AI Gateway",
+      "options": { "baseURL": "https://<gateway host>/default/models/openai/v1", "apiKey": "{env:ACME_GATEWAY_KEY}" },
+      "models": { "gpt-5-mini": {} }
+    }
+  },
+  "model": "acme-gateway/gpt-5-mini"
+}
+```
+
+`<gateway host>` is in the `gatewayUrl` output. The Codex and OpenCode settings follow each tool's documented custom
+provider format and haven't been run against the gateway yet (TC-03).
+
+**b. Give it a real task** in a scratch repository, for example: *"Create a small Python module that parses ISO 8601
+dates, add unit tests, and run the tests."* Then keep asking for changes (add time zones, add a CLI) until the
+agent reports an error.
+
+**c. See each result in Azure**
+
+| What | Where | What you should see |
+|---|---|---|
+| The calls worked | The agent itself | Code written and tests run, with no Foundry key anywhere |
+| Prompts and responses | Log Analytics workspace → Logs → `OTelLogs \| where TimeGenerated > ago(30m)` | One row per call with the model, tokens, cost and the prompt and response bodies. Allow 3 to 5 minutes |
+| Cost by key, team and model | Log Analytics → the spend query in step 8 | `dev-example-two`, team `delivery`, the models it used and USD spent |
+| Budget stop | The agent, once spend reaches USD 5 | 403 `LlmCostQuotaExceeded`. Other developers' keys still work (TC-04) |
+| Alert | Azure portal → Monitor → Alerts | `gateway-cost-blocked` fires within about 15 minutes of the 403 |
+| Tags | Resource group → Tags, and Cost Management → Cost analysis grouped by `costCenter` | Every resource carries `owner`, `costCenter`, `workload`. Cost Management lags by up to a day |
+| Azure budget | Cost Management → Budgets → `budget-<environment>-aigw` | Actual spend against the monthly amount |
+
+To try again after the stop, raise `monthlyUsd` for `dev-example-two` in the parameters file and redeploy, or use
+another developer's key. The counter resets at the start of the next calendar month.
+
+## 8. Operate
 
 **Spend per key, team and model this month** (Log Analytics → Logs). The team comes from the parameters file:
 
