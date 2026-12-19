@@ -3,8 +3,9 @@
   Publishes Acme's existing Claude deployments through the AI Gateway with the SAME policies as the Bicep aliases.
 
 .DESCRIPTION
-  The policy list comes from the deployment output aliasPolicies, so the dollar budget (same costLimit id), the
-  token limit and content safety are identical to the other aliases. The routing name is the deployment name with no
+  The policy list comes from the deployment output aliasPolicies, so the token limit and content safety are
+  identical to the other aliases. The dollar budget needs nothing here: it is a gateway-scope policy
+  (scripts/set-gateway-policies.ps1) and covers every alias, including these. The routing name is the deployment name with no
   account prefix, so callers use the public model name.
 
   Uses the CLI path from Microsoft's lab 25: `az aigateway model-provider import` then `az aigateway model-alias set`.

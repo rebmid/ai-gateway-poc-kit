@@ -56,6 +56,16 @@ $rg = $o.resourceGroupName.value; $gw = $o.gatewayName.value
 
 `what-if` support for the AI Gateway resource type is unverified. If it errors on that resource only, continue.
 
+Then turn on the per-developer dollar budget. It is a gateway-scope policy, one counter per developer across every
+model (Claude included once it is added), and Bicep can't set it: the gateway's default workspace accepts only
+PATCH. The script reads the current policies, updates the budget in place (same id, so spend so far is kept) and
+writes them back. Safe to re-run.
+
+```powershell
+./scripts/set-gateway-policies.ps1 -ResourceGroup $rg -GatewayName $gw `
+  -PoliciesJson ($o.gatewayPolicies.value | ConvertTo-Json -Depth 10 -Compress -AsArray)
+```
+
 ## 3. Connect telemetry
 
 Bicep can't finish this step: Azure creates the OTLP endpoints a few minutes after ingestion is turned on, and the
@@ -102,7 +112,7 @@ Claude models (Global Standard) and accept the terms: claude-opus-5-5, claude-so
 claude-opus-5, claude-sonnet-5, claude-opus-4-8. They are every Azure-hosted Claude model that is GA and not
 retiring soon (claude-haiku-4-5 retires 2027-02-22, claude-opus-5-5-fast 2027-01-15). Acme has seven Claude aliases;
 use Acme's own names when they share them. The gateway's identity already has access to that account. Then publish them with
-the same budget, token limit and content safety:
+the same token limit and content safety. The gateway-scope budget from step 2 already covers them:
 
 ```powershell
 az extension add -n aigateway --upgrade
@@ -195,8 +205,9 @@ OTelLogs
 "@
 ```
 
-**Change a developer's budget:** set `monthlyUsd` on that developer in the parameters file and redeploy. The default
-is `developerBudgetAmount`. Budgets are calendar months, not rolling 30 days.
+**Change a developer's budget:** set `monthlyUsd` on that developer in the parameters file, redeploy (step 2), then
+run `set-gateway-policies.ps1` again. The default is `developerBudgetAmount`. Budgets are calendar months, not
+rolling 30 days. Re-run the script after any redeploy that adds or removes developers, too.
 
 **Suspend or resume a key:**
 
@@ -205,7 +216,8 @@ az rest --method patch --url "https://management.azure.com$gwId/apiKeys/<key nam
   --body '{"properties":{"state":"suspended"}}'     # "active" to resume
 ```
 
-**Remove a developer:** delete them from the parameters file, redeploy, then delete the key:
+**Remove a developer:** delete them from the parameters file, redeploy, run `set-gateway-policies.ps1`, then delete
+the key:
 `az rest --method delete --url "https://management.azure.com$gwId/apiKeys/<key name>?api-version=2026-11-01"`.
 
 **Who can read prompts:** put Entra object IDs in `promptReaderPrincipalIds` and redeploy. Nobody else should get
@@ -224,6 +236,7 @@ tables for 2,555 days. Don't lock the evidence archive until Legal decides: lock
 | 401 with a key | Send only `Authorization: Bearer <key>`, not `x-api-key` as well |
 | No rows in Logs | Ingestion takes 3 to 5 minutes. Check step 3 finished |
 | The Foundry portal can't open the account | Public access to Foundry is off by design. Deploy the Claude models from the Azure portal instead: the Foundry resource, then Model deployments |
+| A user with no budget override can spend past USD 200, or every call gets 403 | Run `set-gateway-policies.ps1` again and check its table shows one `costLimit` with scope `workspace` |
 | A deployment is denied by policy | Read the policy name in the error and ask the platform team. Don't work around it |
 
 ## Appendix: remove an environment

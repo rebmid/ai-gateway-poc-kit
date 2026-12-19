@@ -9,7 +9,7 @@ What has to be proved in a real subscription, non-production first. Nothing has 
 | TC-03 | 2, 3 | Run Codex (Responses) and OpenCode (Chat Completions) the same way | Both complete with streaming and tools |
 | TC-04 | 21 | Spend past the budget as one developer | 403 `LlmCostQuotaExceeded`. Other developers are unaffected. The error is readable in the agent |
 | TC-05 | 4 | Call each embedding alias, then check the spend query | 200 with vectors. Record whether embedding cost counts against the developer's budget |
-| TC-10 | 18 | Spend on **two aliases** with one developer key | One counter across both. If it is two counters, the budget is per alias and the design changes |
+| TC-10 | 18 | Spend on **two aliases** with one developer key | One counter across both, because the budget is set at gateway scope (`set-gateway-policies.ps1`). The spend query shows both aliases against one budget |
 | TC-11 | 18 | Check the window | Confirm it is a calendar month, not 30 rolling days, and tell Acme |
 | TC-13 | 15, 26 | Run the spend query in RUNBOOK.md after calls from two developers in different teams | Spend per key, team and model, matching the calls |
 | TC-14 | 5.2 | Check the resource group budget, inherited tags and the two log alerts after a blocked call | Tags on every resource, the blocked-call alert fires, the budget shows actual spend |

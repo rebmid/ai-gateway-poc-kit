@@ -170,6 +170,8 @@ output gatewayPrincipalId string = gateway.outputs.gatewayPrincipalId
 output gatewayUrl string = gateway.outputs.chatCompletionsUrl
 output anthropicBaseUrl string = gateway.outputs.anthropicBaseUrl
 output aliasPolicies array = gateway.outputs.aliasPolicies
+@description('Gateway-scope policies (the per-developer dollar budget). Apply with scripts/set-gateway-policies.ps1.')
+output gatewayPolicies array = gateway.outputs.gatewayPolicies
 output appInsightsName string = foundation.outputs.appInsightsName
 output appInsightsId string = foundation.outputs.appInsightsId
 output workspaceName string = foundation.outputs.workspaceName

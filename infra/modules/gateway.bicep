@@ -1,7 +1,7 @@
 // The gateway, its Foundry provider, the models, the aliases with their policies, and one runtime key per developer.
 // Follows Microsoft's lab 02 (publish a Foundry model) and lab 07 (cost budgets), with these additions:
 //   - private routing (backend subnet) and public access control (Learn: aigateways, AiGatewayProperties)
-//   - a content safety policy, a token limit and a dollar budget on every alias
+//   - a content safety policy and a token limit on every alias, and one dollar budget per developer across the gateway
 // Everything here uses the 2026-11-01 resource schema from Microsoft Learn.
 // The gateway resources are raw on purpose: there is no published AVM module for Microsoft.ApiManagement/aigateways
 // yet (an AVM module is proposed in Azure/bicep-registry-modules PR 7576, not merged). The role assignment uses AVM.
@@ -146,20 +146,36 @@ var developerOverrides = [for (d, i) in developers: {
   amount: d.?monthlyUsd ?? budgetAmount
 }]
 
-// One alias per model. Every alias gets the same three controls, so a caller cannot get around a limit by
-// switching model:
-//   tokenLimit    429 with Retry-After when a caller bursts
-//   costLimit     403 LlmCostQuotaExceeded when a caller reaches the dollar budget. scope 'workspace' asks for
-//                 one counter per caller across the aliases that carry this policy id. That behaviour is
-//                 UNVERIFIED: test case TC-10 in docs/test-plan.md proves it before anyone relies on it.
-//   contentSafety 400 when a prompt or response reaches the threshold (lab 08)
+// One alias per model. Every alias carries the same two asset-level controls (scope 'resource', the only scope an
+// alias accepts):
+//   tokenLimit    429 with Retry-After when a caller bursts (lab 06)
+//   contentSafety hate, self-harm, sexual, violence (lab 08). Lab 08: the gateway saves it but doesn't block with it
+//                 yet; until it does, each Foundry deployment's default content filter returns the 400.
 var aliasPolicies = [
   {
     type: 'tokenLimit'
+    scope: 'resource'
     count: tokensPerMinute
     period: 'minute'
     counterKey: [ 'identity' ]
   }
+  {
+    type: 'contentSafety'
+    scope: 'resource'
+    hateSeverity: contentSafetyThreshold
+    selfHarmSeverity: contentSafetyThreshold
+    sexualSeverity: contentSafetyThreshold
+    violenceSeverity: contentSafetyThreshold
+  }
+]
+
+// The dollar budget is a gateway-scope policy: one counter per caller across ALL models, including Claude aliases
+// imported later (lab 07, "Choose where the budget applies"). Gateway-scope policies live in the policies array of
+// the default workspace, which has no PUT (GET, PATCH, HEAD only), so Bicep cannot write them.
+// scripts/set-gateway-policies.ps1 PATCHes this array after deployment, as in Microsoft's lab 21 apply-baselines.
+//   costLimit     403 LlmCostQuotaExceeded when a caller reaches the budget. The id is stable, so re-applying keeps
+//                 the spend so far. Overrides need counterKey [identity]; the first match wins.
+var gatewayPolicies = [
   {
     type: 'costLimit'
     id: costPolicyId
@@ -169,13 +185,6 @@ var aliasPolicies = [
     counterKey: [ 'identity' ]
     // Developers whose amount differs from the default first, then any other overrides.
     overrides: concat(filter(developerOverrides, o => o.amount != budgetAmount), budgetOverrides)
-  }
-  {
-    type: 'contentSafety'
-    hateSeverity: contentSafetyThreshold
-    selfHarmSeverity: contentSafetyThreshold
-    sexualSeverity: contentSafetyThreshold
-    violenceSeverity: contentSafetyThreshold
   }
 ]
 
@@ -199,5 +208,7 @@ output gatewayHost string = gateway.properties.frontend.defaultHostname
 output chatCompletionsUrl string = 'https://${gateway.properties.frontend.defaultHostname}/default/models/openai/v1'
 output providerName string = provider.name
 output anthropicBaseUrl string = 'https://${gateway.properties.frontend.defaultHostname}/default/models/anthropic'
-@description('The alias policies, so scripts/import-claude.ps1 puts the same budget, token limit and content safety on Claude.')
+@description('The alias policies, so scripts/import-claude.ps1 puts the same token limit and content safety on Claude.')
 output aliasPolicies array = aliasPolicies
+@description('The gateway-scope policies (the per-developer dollar budget) for scripts/set-gateway-policies.ps1.')
+output gatewayPolicies array = gatewayPolicies
