@@ -17,11 +17,11 @@ What this repository covers against Acme's AI Gateway Requirements and Capabilit
 | 1 | Anthropic Messages in, with streaming, tools, extended thinking, cache_control | SUPPORTED | Lab 25 serves Claude Code on the gateway's Anthropic route. `scripts/import-claude.ps1` follows it. Whether thinking, tool streaming and cache headers pass through unchanged is not documented. Test it. |
 | 2 | OpenAI Responses in | SUPPORTED | Models are registered with the `/openai/v1/responses` endpoint (lab 02). Codex itself is untested. |
 | 3 | Chat Completions in, with image and PDF input | SUPPORTED | Same registration. OpenCode is untested. Image and PDF input is not documented. |
-| 4 | Embeddings | SUPPORTED | The model schema lists `v1/embeddings`. No embedding deployment is created by default. Whether embedding tokens count toward budgets is unknown. |
+| 4 | Embeddings | BUILT | Three embedding aliases (text-embedding-3-large, text-embedding-3-small, text-embedding-ada-002), matching Acme's three. Whether embedding tokens count toward the dollar budget is unknown (TC-05). |
 | 5 | Image generation and edit, with per-image cost | UNKNOWN | The schema's example API list has no image API. Nothing found on per-image cost. |
 | 6 | Rerank (Cohere) | UNKNOWN | A `Custom` provider type exists. Nothing found on rerank. |
 | 7 | Protocol translation | NOT NEEDED | Acme does not use it today. |
-| 8 | One catalogue, 22 aliases | PARTIAL | One host and many aliases work. The template publishes OpenAI-family models, and `scripts/import-claude.ps1` adds Claude. The 22 are not recreated. |
+| 8 | One catalogue, 22 aliases | PARTIAL | 19 of Acme's 22 aliases are mirrored on one host: 2 Responses (Codex models), 7 chat, 3 embeddings, and 7 Claude added by `scripts/import-claude.ps1`. The 3 image aliases and Cohere rerank can't be published because the gateway has no route for them (rows 5, 6). Alias names are in the parameters files, so Acme's exact names can be swapped in. |
 | 9 | Stable alias, backend can change | BUILT | Aliases in `infra/modules/gateway.bicep`. |
 | 10 | Declarative lifecycle and drift detection | PARTIAL | Bicep is the declaration. A scheduled `what-if` is the likely drift check. Not built, and `what-if` support for the new resource type is unverified. |
 | 11 | Model allow-list per caller | SUPPORTED | Runtime roles can be granted on one alias (lab 11). Not built here. |

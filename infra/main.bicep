@@ -47,6 +47,28 @@ param developerBudgetAmount int = 200
 @allowed([ 'hour', 'day', 'week', 'month', 'year' ])
 param developerBudgetPeriod string = 'month'
 
+@description('OpenAI-family models, mirroring the mix in Acme\'s catalogue (15 OpenAI-family aliases: Responses, chat, embeddings, images). name is the alias developers call; swap in Acme\'s own alias names here. apis: chat, responses, embeddings. Image generation and edit (row 5) and rerank (row 6) are not here: the gateway has no route for them. Claude (7 aliases) is added after deployment with scripts/import-claude.ps1. capacity is GlobalStandard thousands of tokens per minute.')
+param models array = [
+  // Responses aliases for Codex (Acme row 2: two Responses-API aliases)
+  { name: 'gpt-5.3-codex', model: 'gpt-5.3-codex', version: '2026-02-24', apis: [ 'responses' ] }
+  { name: 'gpt-5.1-codex-mini', model: 'gpt-5.1-codex-mini', version: '2025-11-13', apis: [ 'responses' ] }
+  // Chat aliases (row 3). These models also answer on Responses.
+  { name: 'gpt-5.5', model: 'gpt-5.5', version: '2026-04-24', apis: [ 'chat', 'responses' ] }
+  { name: 'gpt-5.4', model: 'gpt-5.4', version: '2026-03-05', apis: [ 'chat', 'responses' ] }
+  { name: 'gpt-5.4-mini', model: 'gpt-5.4-mini', version: '2026-03-17', apis: [ 'chat', 'responses' ] }
+  { name: 'gpt-5.4-nano', model: 'gpt-5.4-nano', version: '2026-03-17', apis: [ 'chat', 'responses' ] }
+  { name: 'gpt-5.1', model: 'gpt-5.1', version: '2025-11-13', apis: [ 'chat', 'responses' ] }
+  { name: 'gpt-5-mini', model: 'gpt-5-mini', version: '2025-08-07', apis: [ 'chat', 'responses' ] }
+  { name: 'o4-mini', model: 'o4-mini', version: '2025-04-16', apis: [ 'chat', 'responses' ] }
+  // Embeddings (row 4: three aliases)
+  { name: 'text-embedding-3-large', model: 'text-embedding-3-large', version: '1', apis: [ 'embeddings' ] }
+  { name: 'text-embedding-3-small', model: 'text-embedding-3-small', version: '1', apis: [ 'embeddings' ] }
+  { name: 'text-embedding-ada-002', model: 'text-embedding-ada-002', version: '2', apis: [ 'embeddings' ] }
+]
+
+@description('GlobalStandard capacity per model, in thousands of tokens per minute, unless a model sets capacity.')
+param defaultModelCapacity int = 50
+
 @description('One gateway key per developer: [{ key, team, monthlyUsd? }]. Team is recorded on the key for cost roll-up.')
 param developers array = []
 
@@ -76,6 +98,11 @@ module foundation 'modules/network-foundry.bicep' = {
     baseName: environmentName
     location: location
     tags: tags
+    openAiDeployments: [for m in models: {
+      name: m.name
+      model: { format: 'OpenAI', name: m.model, version: m.version }
+      sku: { name: m.?sku ?? 'GlobalStandard', capacity: m.?capacity ?? defaultModelCapacity }
+    }]
   }
 }
 
@@ -93,6 +120,7 @@ module gateway 'modules/gateway.bicep' = {
     budgetAmount: developerBudgetAmount
     budgetPeriod: developerBudgetPeriod
     developers: developers
+    deployments: map(models, m => { name: m.name, version: m.version, apis: m.apis })
   }
 }
 

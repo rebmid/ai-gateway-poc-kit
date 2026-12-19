@@ -21,14 +21,18 @@ Register the resource providers once per subscription:
   ForEach-Object { az provider register -n $_ --wait }
 ```
 
-Check the region has the model and the AI Gateway:
+Check the region offers every model in the parameters file (Foundry also needs GlobalStandard quota for each):
 
 ```powershell
 $region = (Get-Content $params | ConvertFrom-Json).parameters.location.value
-az cognitiveservices model list -l $region --query "[?model.name=='gpt-5-mini'].model.version" -o tsv
+$available = az cognitiveservices model list -l $region --query "[].{n:model.name, v:model.version}" -o json | ConvertFrom-Json
+(Get-Content $params | ConvertFrom-Json).parameters.models.value | ForEach-Object {
+  $m = $_; $ok = $available | Where-Object { $_.n -eq $m.model -and $_.v -eq $m.version }
+  '{0,-26} {1}' -f $m.name, ($(if ($ok) { 'available' } else { 'NOT AVAILABLE in ' + $region }))
+}
 ```
 
-Empty output means pick another region.
+If a model is not available, pick another region, or remove that model from the parameters file.
 
 ## 2. Deploy
 
@@ -83,15 +87,17 @@ rest of [docs/test-plan.md](docs/test-plan.md). In non-production, `dev-example-
 ## 6. Add Claude
 
 Claude deployments need Marketplace terms that belong to Acme, so the template doesn't create them. The simplest
-path: in the Foundry portal, open the account this template created (`$o.foundryName.value`), deploy the Claude
-models there and accept the terms. The gateway's identity already has access to that account. Then publish them with
+path: in the Foundry portal, open the account this template created (`$o.foundryName.value`), deploy these seven
+Claude models (Global Standard) and accept the terms: claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5,
+claude-opus-5, claude-sonnet-5, claude-opus-4-8, claude-haiku-4-5. They mirror Acme's seven Claude aliases; use
+Acme's own names if they differ. The gateway's identity already has access to that account. Then publish them with
 the same budget, token limit and content safety:
 
 ```powershell
 az extension add -n aigateway --upgrade
 ./scripts/import-claude.ps1 -ResourceGroup $rg -GatewayName $gw `
   -FoundryResourceGroup $rg -FoundryAccount $o.foundryName.value `
-  -Deployments 'claude-sonnet-5-5','claude-opus-5-5' `
+  -Deployments 'claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5','claude-opus-5','claude-sonnet-5','claude-opus-4-8','claude-haiku-4-5' `
   -PoliciesJson ($o.aliasPolicies.value | ConvertTo-Json -Depth 6 -Compress)
 ```
 
@@ -110,7 +116,7 @@ environment and the key for `dev-example-two`: its USD 5 budget runs out during 
 
 ```toml
 # ~/.codex/config.toml (Responses API, row 2)
-model = "gpt-5-mini"
+model = "gpt-5.3-codex"
 model_provider = "acme-gateway"
 
 [model_providers.acme-gateway]
@@ -128,10 +134,10 @@ wire_api = "responses"
       "npm": "@ai-sdk/openai-compatible",
       "name": "Acme AI Gateway",
       "options": { "baseURL": "https://<gateway host>/default/models/openai/v1", "apiKey": "{env:ACME_GATEWAY_KEY}" },
-      "models": { "gpt-5-mini": {} }
+      "models": { "gpt-5.4-mini": {} }
     }
   },
-  "model": "acme-gateway/gpt-5-mini"
+  "model": "acme-gateway/gpt-5.4-mini"
 }
 ```
 
@@ -202,10 +208,11 @@ tables for 2,555 days. Don't lock the evidence archive until Legal decides: lock
 
 | Symptom | Fix |
 |---|---|
-| Model deployment fails on quota or region | Pick a region with `gpt-5-mini`, or lower `capacity` in `infra/modules/network-foundry.bicep` |
+| Model deployment fails on quota or region | Run the model check in step 1, lower `defaultModelCapacity` or a model's `capacity`, or remove that model from the parameters file |
 | `connect-telemetry.ps1` says no OTLP endpoints after 10 minutes | Run it again. Check `Microsoft.Monitor` is registered |
 | 401 with a key | Send only `Authorization: Bearer <key>`, not `x-api-key` as well |
 | No rows in Logs | Ingestion takes 3 to 5 minutes. Check step 3 finished |
+| The Foundry portal can't open the account | Public access to Foundry is off by design. Deploy the Claude models from the Azure portal instead: the Foundry resource, then Model deployments |
 | A deployment is denied by policy | Read the policy name in the error and ask the platform team. Don't work around it |
 
 ## Appendix: remove an environment

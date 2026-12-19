@@ -2,20 +2,152 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
-    "environmentName": { "value": "acmeprod" },
-    "location": { "value": "<region where AI Gateway and gpt-5-mini are both available>" },
-    "budgetContactEmails": { "value": [ "<finops or platform team email>" ] },
-    "monthlyBudget": { "value": 7000 },
-    "dailySpendAlertUsd": { "value": 400 },
-    "developerBudgetAmount": { "value": 200 },
-    "developerBudgetPeriod": { "value": "month" },
-    "developers": {
+    "environmentName": {
+      "value": "acmeprod"
+    },
+    "location": {
+      "value": "<region where AI Gateway and gpt-5-mini are both available>"
+    },
+    "budgetContactEmails": {
       "value": [
-        { "key": "dev-example-one", "team": "platform" },
-        { "key": "dev-example-two", "team": "delivery", "monthlyUsd": 300 }
+        "<finops or platform team email>"
       ]
     },
-    "promptReaderPrincipalIds": { "value": [] },
+    "monthlyBudget": {
+      "value": 7000
+    },
+    "dailySpendAlertUsd": {
+      "value": 400
+    },
+    "developerBudgetAmount": {
+      "value": 200
+    },
+    "developerBudgetPeriod": {
+      "value": "month"
+    },
+    "developers": {
+      "value": [
+        {
+          "key": "dev-example-one",
+          "team": "platform"
+        },
+        {
+          "key": "dev-example-two",
+          "team": "delivery",
+          "monthlyUsd": 300
+        }
+      ]
+    },
+    "models": {
+      "value": [
+        {
+          "name": "gpt-5.3-codex",
+          "model": "gpt-5.3-codex",
+          "version": "2026-02-24",
+          "apis": [
+            "responses"
+          ]
+        },
+        {
+          "name": "gpt-5.1-codex-mini",
+          "model": "gpt-5.1-codex-mini",
+          "version": "2025-11-13",
+          "apis": [
+            "responses"
+          ]
+        },
+        {
+          "name": "gpt-5.5",
+          "model": "gpt-5.5",
+          "version": "2026-04-24",
+          "apis": [
+            "chat",
+            "responses"
+          ]
+        },
+        {
+          "name": "gpt-5.4",
+          "model": "gpt-5.4",
+          "version": "2026-03-05",
+          "apis": [
+            "chat",
+            "responses"
+          ]
+        },
+        {
+          "name": "gpt-5.4-mini",
+          "model": "gpt-5.4-mini",
+          "version": "2026-03-17",
+          "apis": [
+            "chat",
+            "responses"
+          ]
+        },
+        {
+          "name": "gpt-5.4-nano",
+          "model": "gpt-5.4-nano",
+          "version": "2026-03-17",
+          "apis": [
+            "chat",
+            "responses"
+          ]
+        },
+        {
+          "name": "gpt-5.1",
+          "model": "gpt-5.1",
+          "version": "2025-11-13",
+          "apis": [
+            "chat",
+            "responses"
+          ]
+        },
+        {
+          "name": "gpt-5-mini",
+          "model": "gpt-5-mini",
+          "version": "2025-08-07",
+          "apis": [
+            "chat",
+            "responses"
+          ]
+        },
+        {
+          "name": "o4-mini",
+          "model": "o4-mini",
+          "version": "2025-04-16",
+          "apis": [
+            "chat",
+            "responses"
+          ]
+        },
+        {
+          "name": "text-embedding-3-large",
+          "model": "text-embedding-3-large",
+          "version": "1",
+          "apis": [
+            "embeddings"
+          ]
+        },
+        {
+          "name": "text-embedding-3-small",
+          "model": "text-embedding-3-small",
+          "version": "1",
+          "apis": [
+            "embeddings"
+          ]
+        },
+        {
+          "name": "text-embedding-ada-002",
+          "model": "text-embedding-ada-002",
+          "version": "2",
+          "apis": [
+            "embeddings"
+          ]
+        }
+      ]
+    },
+    "promptReaderPrincipalIds": {
+      "value": []
+    },
     "tags": {
       "value": {
         "owner": "platform-team",

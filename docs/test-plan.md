@@ -8,6 +8,7 @@ What has to be proved in a real subscription, non-production first. Nothing has 
 | TC-02 | 1 | Run Claude Code through `/default/models/anthropic` with a prompt that uses extended thinking, tool calls and prompt caching | Behaviour matches a direct Foundry call. Cache reads and thinking are metered |
 | TC-03 | 2, 3 | Run Codex (Responses) and OpenCode (Chat Completions) the same way | Both complete with streaming and tools |
 | TC-04 | 21 | Spend past the budget as one developer | 403 `LlmCostQuotaExceeded`. Other developers are unaffected. The error is readable in the agent |
+| TC-05 | 4 | Call each embedding alias, then check the spend query | 200 with vectors. Record whether embedding cost counts against the developer's budget |
 | TC-10 | 18 | Spend on **two aliases** with one developer key | One counter across both. If it is two counters, the budget is per alias and the design changes |
 | TC-11 | 18 | Check the window | Confirm it is a calendar month, not 30 rolling days, and tell Acme |
 | TC-13 | 15, 26 | Run the spend query in RUNBOOK.md after calls from two developers in different teams | Spend per key, team and model, matching the calls |

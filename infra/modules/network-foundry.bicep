@@ -22,13 +22,7 @@ param analyticsRetentionDays int = 90
 param evidenceRetentionDays int = 2555
 
 @description('OpenAI-family deployments to create in Foundry. Claude is not created here: it needs Marketplace attestation values that belong to Acme (see docs/requirements-coverage.md).')
-param openAiDeployments array = [
-  {
-    name: 'gpt-5-mini'
-    model: { format: 'OpenAI', name: 'gpt-5-mini', version: '2025-08-07' }
-    sku: { name: 'GlobalStandard', capacity: 100 }
-  }
-]
+param openAiDeployments array
 
 var suffix = take(uniqueString(resourceGroup().id, baseName), 6)
 

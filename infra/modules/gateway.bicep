@@ -21,10 +21,8 @@ param backendSubnetId string
 @description('Resource ID of the Foundry account with the OpenAI-family deployments.')
 param foundryAccountId string
 
-@description('Deployments to publish. Each becomes a model, and an alias with the same name.')
-param deployments array = [
-  { name: 'gpt-5-mini', version: '2025-08-07' }
-]
+@description('Deployments to publish: [{ name, version?, apis }], apis from chat, responses, embeddings. Each becomes a model, and an alias with the same name.')
+param deployments array
 
 @description('Public access to the gateway endpoint. Disabled needs an inbound private endpoint, and inbound private endpoints are in preview and need subscription access (Learn, lab 18).')
 @allowed([ 'Enabled', 'Disabled' ])
@@ -51,6 +49,11 @@ param budgetOverrides array = []
 param developers array = []
 
 var foundryAccountName = last(split(foundryAccountId, '/'))
+var endpointPaths = {
+  chat: '/openai/v1/chat/completions'
+  responses: '/openai/v1/responses'
+  embeddings: '/openai/v1/embeddings'
+}
 var costPolicyId = guid(resourceGroup().id, gatewayName, 'dev-budget')
 
 // The endpoint is read from the account itself, as in Microsoft's lab 02, not built from the name.
@@ -121,10 +124,7 @@ resource models 'Microsoft.ApiManagement/aigateways/workspaces/modelProviders/mo
   properties: {
     displayName: d.name
     description: 'Foundry deployment ${d.name}.'
-    supportedEndpoints: [
-      '/openai/v1/chat/completions'
-      '/openai/v1/responses'
-    ]
+    supportedEndpoints: map(d.apis, a => endpointPaths[a])
     deployment: {
       resourceId: '${foundryAccountId}/deployments/${d.name}'
       modelName: d.name
