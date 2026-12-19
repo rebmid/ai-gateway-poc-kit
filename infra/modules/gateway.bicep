@@ -3,6 +3,8 @@
 //   - private routing (backend subnet) and public access control (Learn: aigateways, AiGatewayProperties)
 //   - a content safety policy, a token limit and a dollar budget on every alias
 // Everything here uses the 2026-11-01 resource schema from Microsoft Learn.
+// The gateway resources are raw on purpose: there is no published AVM module for Microsoft.ApiManagement/aigateways
+// yet (an AVM module is proposed in Azure/bicep-registry-modules PR 7576, not merged). The role assignment uses AVM.
 targetScope = 'resourceGroup'
 
 @description('Gateway name. Becomes the first label of the runtime host name (letters, numbers, hyphens).')
@@ -81,13 +83,17 @@ resource workspace 'Microsoft.ApiManagement/aigateways/workspaces@2026-11-01' ex
 }
 
 // The Foundry User role lets the gateway call Foundry with its own identity: no account key anywhere.
-module foundryUserRole 'foundry-user-role.bicep' = {
+// The gateway's identity gets Foundry User on the account, so it calls the deployments without keys (lab 02).
+module foundryUserRole 'br/public:avm/ptn/authorization/resource-role-assignment:0.1.2' = {
   name: 'foundry-user-role'
   scope: resourceGroup(split(foundryAccountId, '/')[2], split(foundryAccountId, '/')[4])
   params: {
-    foundryAccountName: foundryAccountName
-    gatewayPrincipalId: gateway.identity.principalId
-    gatewayResourceId: gateway.id
+    resourceId: foundryAccountId
+    name: guid(foundryAccountId, gateway.id, '53ca6127-db72-4b80-b1b0-d745d6d5456d')
+    principalId: gateway.identity.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: '53ca6127-db72-4b80-b1b0-d745d6d5456d' // Foundry User
+    roleName: 'Foundry User'
   }
 }
 

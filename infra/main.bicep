@@ -59,15 +59,19 @@ param gatewayPublicNetworkAccess string = 'Enabled'
 
 var rgName = 'rg-${environmentName}-aigw'
 
-resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: rgName
-  location: location
-  tags: tags
+module rg 'br/public:avm/res/resources/resource-group:0.4.4' = {
+  name: 'resource-group'
+  params: {
+    name: rgName
+    location: location
+    tags: tags
+  }
 }
 
 module foundation 'modules/network-foundry.bicep' = {
   name: 'foundation'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     baseName: environmentName
     location: location
@@ -77,7 +81,8 @@ module foundation 'modules/network-foundry.bicep' = {
 
 module gateway 'modules/gateway.bicep' = {
   name: 'gateway'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     gatewayName: gatewayName
     location: location
@@ -93,7 +98,8 @@ module gateway 'modules/gateway.bicep' = {
 
 module access 'modules/prompt-access.bicep' = {
   name: 'access'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     workspaceName: foundation.outputs.workspaceName
     promptReaderPrincipalIds: promptReaderPrincipalIds
@@ -103,7 +109,8 @@ module access 'modules/prompt-access.bicep' = {
 // Cost layer (section 5.2): action group, tags inherited from the resource group, daily spend and 403 alerts.
 module finops 'modules/finops.bicep' = {
   name: 'finops'
-  scope: rg
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
   params: {
     baseName: environmentName
     location: location
@@ -129,7 +136,7 @@ module budget 'br/public:avm/res/consumption/budget:0.3.8' = {
   }
 }
 
-output resourceGroupName string = rg.name
+output resourceGroupName string = rg.outputs.name
 output gatewayName string = gateway.outputs.gatewayName
 output gatewayPrincipalId string = gateway.outputs.gatewayPrincipalId
 output gatewayUrl string = gateway.outputs.chatCompletionsUrl

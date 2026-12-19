@@ -2,6 +2,7 @@
 // Based on Microsoft's lab 13 (infra/otel-exporter.bicep). Deploy it only after scripts/connect-telemetry.ps1 has
 // waited for the OTLP endpoints and granted the gateway's identity Monitoring Metrics Publisher on the data
 // collection rule. Bicep cannot do that grant (the rule sits in a managed resource group with a deny assignment).
+// Raw resource on purpose: there is no published AVM module for the AI Gateway or its telemetry exporter.
 targetScope = 'resourceGroup'
 
 param gatewayName string

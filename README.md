@@ -27,7 +27,7 @@ What it does not cover yet, and why, is in [docs/requirements-coverage.md](docs/
 ```
 infra/
   main.bicep                  entry point (subscription scope)
-  modules/                    network-foundry, gateway, telemetry, prompt-access, finops, foundry-user-role
+  modules/                    network-foundry, gateway, telemetry, prompt-access, finops
   parameters/                 nonprod.parameters.json, prod.parameters.json (templates, no real IDs)
 scripts/
   connect-telemetry.ps1       connects the gateway to Application Insights (Bicep can't do this step alone)
