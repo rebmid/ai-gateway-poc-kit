@@ -1,3 +1,0 @@
-# Optional: Microsoft Agent Framework variant of the demo 1 agent (agent_maf.py).
-# VERIFY: package name/version of the Agent Framework release you use.
-agent-framework-core

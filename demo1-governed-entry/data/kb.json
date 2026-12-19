@@ -1,8 +1,0 @@
-[
-  {"kb": "KB-ORA-1182", "product": "Oracle E-Business Suite", "keywords": ["invoice validation", "withholding", "tax", "performance", "payables"],
-   "summary": "Invoice Validation slow after withholding tax rate loads: stale optimizer statistics on AP_INVOICE_DISTRIBUTIONS_ALL and missing index on tax rate effective dates for a single operating unit. Gather stats for the OU partition; verify AP_TAX_CODES effective date overlap."},
-  {"kb": "KB-SAP-2290", "product": "SAP ECC", "keywords": ["pricing", "condition", "routine", "surcharge", "freight", "rv64a"],
-   "summary": "Custom pricing routine applied twice when requirement routine returns true for both header and item conditions. Check condition type access sequence and routine group; roll back via transport of copies; reprice open orders with VA02 'new pricing' type B after the fix."},
-  {"kb": "KB-SEC-0904", "product": "Oracle Database", "keywords": ["listener", "tns", "vulnerability", "virtual patch", "security"],
-   "summary": "Listener hardening for unpatched 19c: restrict VALID_NODE_CHECKING_REGISTRATION, enable TLS for listener, disable dynamic registration from remote hosts; Acme Protect rules can block exploit signatures at the network layer."}
-]

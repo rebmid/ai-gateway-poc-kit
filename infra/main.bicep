@@ -1,53 +1,141 @@
-// azd entry point (subscription scope): resource group + core resources for the Acme AI gateway demo.
-// Gateway configuration that has no stable Bicep schema in this kit (provider import, aliases, policies, RBAC,
-// telemetry claims) is applied by the postprovision hook with the documented az aigateway commands.
-// VERIFY: compile with `az bicep build -f infra/main.bicep` before the session; the aigateways schema is new.
+// Entry point. Deploys, in one subscription-scope run:
+//   1. a resource group
+//   2. the foundation (network, private DNS, Foundry with no keys and no public access, Log Analytics, evidence
+//      archive, Application Insights)
+//   3. the gateway with its Foundry provider, models and aliases
+//   4. the restricted reader role for prompt bodies
+//   5. an Azure cost budget with alerts, scoped to the resource group
+// The telemetry exporter is NOT here: it must wait for Azure to create the OTLP endpoints and for one role grant
+// that Bicep cannot make. scripts/connect-telemetry.ps1 does that part. Run order is in RUNBOOK.md.
 targetScope = 'subscription'
 
-@minLength(1)
-@maxLength(20)
-@description('azd environment name, e.g. acme-demo')
+@description('Short environment name, used in names. Lower case letters and numbers.')
+@minLength(2)
+@maxLength(12)
 param environmentName string
 
-@description('Region with Azure AI Gateway and the models, e.g. eastus2 or swedencentral')
+@description('Region for everything. Use one where the AI Gateway and your Foundry models are available.')
 param location string
 
-param model1Name string = 'gpt-5-mini'
-param model1Version string = '2025-08-07'
-param model1Capacity int = 100
-@description('Second OpenAI model for chat-premium and the alias swap. Empty version = skip (deploy.sh resolves it).')
-param model2Name string = 'gpt-5.5'
-param model2Version string = ''
-param model2Capacity int = 50
+@description('Gateway name (24 characters or fewer).')
+@maxLength(24)
+param gatewayName string = take('aigw-${environmentName}', 24)
 
-var suffix = take(uniqueString(subscription().id, environmentName), 5)
-var tags = { 'azd-env-name': environmentName, purpose: 'acme-ai-gateway-demo' }
+@description('Required tags. The tag names follow the FinOps notes: owner, cost center, workload, environment.')
+param tags object = {
+  owner: 'platform-team'
+  costCenter: 'replace-me'
+  workload: 'ai-gateway'
+  environment: 'poc'
+}
+
+@description('Monthly Azure budget for the resource group, in the billing currency.')
+param monthlyBudget int = 1000
+
+@description('Who gets the budget alerts.')
+param budgetContactEmails array
+
+@description('First day of the current month. The budget needs this; the default fills it in.')
+param budgetStartDate string = utcNow('yyyy-MM-01')
+
+@description('Object IDs allowed to read prompt and response bodies (for example Legal).')
+param promptReaderPrincipalIds array = []
+
+@description('Dollar budget per developer. Fixed calendar window, see gateway.bicep.')
+param developerBudgetAmount int = 200
+
+@allowed([ 'hour', 'day', 'week', 'month', 'year' ])
+param developerBudgetPeriod string = 'month'
+
+@description('One gateway key per developer: [{ key, team, monthlyUsd? }]. Team is recorded on the key for cost roll-up.')
+param developers array = []
+
+@description('Alert when estimated gateway spend in one UTC day passes this many USD.')
+param dailySpendAlertUsd int = 100
+
+@description('Set to Disabled only once an inbound private endpoint exists (preview, needs subscription access).')
+@allowed([ 'Enabled', 'Disabled' ])
+param gatewayPublicNetworkAccess string = 'Enabled'
+
+var rgName = 'rg-${environmentName}-aigw'
 
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: 'rg-${environmentName}'
+  name: rgName
   location: location
   tags: tags
 }
 
-module core 'resources.bicep' = {
+module foundation 'modules/network-foundry.bicep' = {
+  name: 'foundation'
   scope: rg
-  name: 'acme-aigw-core'
   params: {
+    baseName: environmentName
     location: location
-    suffix: suffix
     tags: tags
-    model1Name: model1Name
-    model1Version: model1Version
-    model1Capacity: model1Capacity
-    model2Name: model2Name
-    model2Version: model2Version
-    model2Capacity: model2Capacity
   }
 }
 
-output AZURE_RESOURCE_GROUP string = rg.name
-output GATEWAY_NAME string = core.outputs.gatewayName
-output FOUNDRY_ACCOUNT string = core.outputs.foundryName
-output LAW_NAME string = core.outputs.lawName
-output APPI_NAME string = core.outputs.appiName
-output AGENT_IDENTITY_NAME string = core.outputs.agentIdentityName
+module gateway 'modules/gateway.bicep' = {
+  name: 'gateway'
+  scope: rg
+  params: {
+    gatewayName: gatewayName
+    location: location
+    tags: tags
+    backendSubnetId: foundation.outputs.gatewaySubnetId
+    foundryAccountId: foundation.outputs.foundryResourceId
+    publicNetworkAccess: gatewayPublicNetworkAccess
+    budgetAmount: developerBudgetAmount
+    budgetPeriod: developerBudgetPeriod
+    developers: developers
+  }
+}
+
+module access 'modules/prompt-access.bicep' = {
+  name: 'access'
+  scope: rg
+  params: {
+    workspaceName: foundation.outputs.workspaceName
+    promptReaderPrincipalIds: promptReaderPrincipalIds
+  }
+}
+
+// Cost layer (section 5.2): action group, tags inherited from the resource group, daily spend and 403 alerts.
+module finops 'modules/finops.bicep' = {
+  name: 'finops'
+  scope: rg
+  params: {
+    baseName: environmentName
+    location: location
+    tags: tags
+    workspaceResourceId: foundation.outputs.workspaceResourceId
+    alertEmails: budgetContactEmails
+    dailySpendAlertUsd: dailySpendAlertUsd
+  }
+}
+
+module budget 'br/public:avm/res/consumption/budget:0.3.8' = {
+  name: 'budget'
+  params: {
+    name: 'budget-${environmentName}-aigw'
+    amount: monthlyBudget
+    category: 'Cost'
+    resetPeriod: 'Monthly'
+    startDate: budgetStartDate
+    contactEmails: budgetContactEmails
+    actionGroups: [ finops.outputs.actionGroupId ]
+    thresholds: [ 50, 80, 100 ]
+    resourceGroupFilter: [ rgName ]
+  }
+}
+
+output resourceGroupName string = rg.name
+output gatewayName string = gateway.outputs.gatewayName
+output gatewayPrincipalId string = gateway.outputs.gatewayPrincipalId
+output gatewayUrl string = gateway.outputs.chatCompletionsUrl
+output anthropicBaseUrl string = gateway.outputs.anthropicBaseUrl
+output aliasPolicies array = gateway.outputs.aliasPolicies
+output appInsightsName string = foundation.outputs.appInsightsName
+output appInsightsId string = foundation.outputs.appInsightsId
+output workspaceName string = foundation.outputs.workspaceName
+output foundryName string = foundation.outputs.foundryName

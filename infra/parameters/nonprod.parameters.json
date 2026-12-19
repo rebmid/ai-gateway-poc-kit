@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": { "value": "acmenonprod" },
+    "location": { "value": "<region where AI Gateway and gpt-5-mini are both available>" },
+    "budgetContactEmails": { "value": [ "<finops or platform team email>" ] },
+    "monthlyBudget": { "value": 100 },
+    "dailySpendAlertUsd": { "value": 20 },
+    "developerBudgetAmount": { "value": 200 },
+    "developerBudgetPeriod": { "value": "month" },
+    "developers": {
+      "value": [
+        { "key": "dev-example-one", "team": "platform" },
+        { "key": "dev-example-two", "team": "delivery", "monthlyUsd": 5 }
+      ]
+    },
+    "promptReaderPrincipalIds": { "value": [] },
+    "tags": {
+      "value": {
+        "owner": "platform-team",
+        "costCenter": "ai-platform",
+        "workload": "ai-gateway",
+        "environment": "nonprod"
+      }
+    }
+  }
+}

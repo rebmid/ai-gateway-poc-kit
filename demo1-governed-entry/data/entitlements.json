@@ -1,5 +1,0 @@
-{
-  "Tailspin Manufacturing": {"tier": "Acme Support Premium", "sla_p1_minutes": 10, "products": ["Oracle E-Business Suite", "Oracle Database"]},
-  "Fabrikam Retail": {"tier": "Acme Support Standard", "sla_p1_minutes": 15, "products": ["SAP ECC"]},
-  "Northwind Health": {"tier": "Acme Support Premium + Acme Protect", "sla_p1_minutes": 10, "products": ["Oracle Database"]}
-}
