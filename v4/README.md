@@ -5,6 +5,18 @@ This is the shape Acme described: a Microsoft gateway at the edge ("That is why 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagram and files
 - [docs/GAPS.md](docs/GAPS.md): what this shape does not cover (read this before presenting it)
 - [docs/EDGE-TEST-PLAN.md](docs/EDGE-TEST-PLAN.md): the tests that decide whether LiteLLM can stay in the text path
+- [client/](client/README.md): Claude Code managed settings and organization CLAUDE.md (telemetry for provenance, the system message)
+
+Controls added on 19 December 2026 to close gaps (docs/GAPS.md, "How to close each gap"):
+
+| Control | Where | Gap |
+|-|-|-|
+| Premium models only for premium-tier keys (alias backend condition on the key name) | `infra/gateway-edge.bicep`, re-applied by the budget sync | G5 |
+| Optional daily cap beside the monthly one | `developerDailyUsd` | G1 |
+| Budget sync job every 15 minutes: one cap across gateway and LiteLLM, team hard stop, 80 percent lines | `infra/ops-behind.bicep`, `scripts/budget_sync.py` | G2, G6, G7 |
+| Alert to the platform team on 80 percent, over-cap, team stop or a failed sync | `infra/ops-behind.bicep` | G7 |
+| OpenTelemetry collector for Claude Code's own telemetry, plus the client pack | `infra/ops-behind.bicep`, `client/` | G11, G14 |
+| LiteLLM image must be pinned by digest and pass cosign verification | `scripts/deploy.ps1` | G12 |
 
 ## Deploy
 
@@ -19,7 +31,7 @@ cd v4/scripts
 ```
 
 3. Run ET-01 to ET-04. If ET-01 or ET-03 fails, redeploy with `-RouteVia foundry` and pass the Claude account to publish Claude straight from Foundry.
-4. For each developer: `./new-developer.ps1 ...`, then point Claude Code at the gateway's Anthropic URL and Codex and OpenCode at its OpenAI URL.
+4. For each developer: `./new-developer.ps1 ...`. Deploy `client/managed-settings.json` and `client/CLAUDE.md` to developer machines; each developer sets `ANTHROPIC_AUTH_TOKEN` to their gateway key. Point Codex and OpenCode at the gateway's OpenAI URL.
 
 The Bicep compiles against the published Azure Verified Modules and the AI Gateway 2026-11-01 schema. Nothing has been deployed from this folder yet.
 

@@ -383,6 +383,7 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
 }
 
 output litellmUrl string = 'https://${litellm.outputs.fqdn}'
+output environmentResourceId string = environment.outputs.resourceId
 output litellmAppName string = litellm.outputs.name
 output keyVaultName string = vault.outputs.name
 output identityPrincipalId string = identity.outputs.principalId

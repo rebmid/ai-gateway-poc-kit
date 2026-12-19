@@ -42,8 +42,14 @@ param foundryAccountId string
 @description('Models: { name, version?, apis[] }. name is the LiteLLM model_name AND the Foundry deployment name, so the gateway sees the public model name either way. apis are canonical gateway APIs: v1/chat/completions, v1/responses, v1/messages, v1/embeddings.')
 param models array
 
-@description('Developers: { key, team, monthlyUsd? }. key becomes the gateway key name, for example dev-jdoe. team is recorded in the key display name for chargeback.')
+@description('Developers: { key, team, tier?, monthlyUsd? }. key becomes the gateway key name, for example dev-jdoe. team is recorded in the key display name for chargeback. tier is standard (default) or premium; only premium keys reach premiumModels.')
 param developers array
+
+@description('Aliases only premium keys may use (G5). Other callers get 503 from that alias: no eligible backend.')
+param premiumModels array = [ 'claude-opus-5-5' ]
+
+@description('Optional daily cap per caller in USD beside the monthly budget, so a month cannot be spent in a few days (G1). 0 turns it off.')
+param developerDailyUsd int = 0
 
 @description('Default monthly budget per caller, USD. Calendar month, not rolling 30 days.')
 param developerMonthlyUsd int = 200
@@ -61,6 +67,12 @@ param allowedCidrs array
 param publicNetworkAccess string = 'Enabled'
 
 var costPolicyId = 'acme-developer-budget'
+var dailyPolicyId = 'acme-developer-daily'
+
+// G5: alias backend condition on the runtime key's name (lab 27, "Route by caller instead of by header").
+// Entra callers have no key, so they are excluded from premium aliases too.
+var premiumKeys = map(filter(developers, d => (d.?tier ?? 'standard') == 'premium'), d => d.key)
+var premiumCondition = '@cel(has(authorization.key) && authorization.key.resource.name in [${join(map(premiumKeys, k => '\'${k}\''), ', ')}])'
 var foundryAccountName = last(split(foundryAccountId, '/'))
 var viaLitellm = routeVia == 'litellm'
 
@@ -184,6 +196,18 @@ var aliasPolicies = [
   }
 ]
 
+// Two cost limits with different ids on one alias: untested (EDGE-TEST-PLAN ET-12).
+var dailyPolicy = developerDailyUsd > 0 ? [
+  {
+    type: 'costLimit'
+    id: dailyPolicyId
+    scope: 'workspace'
+    amount: developerDailyUsd
+    period: 'day'
+    counterKey: [ 'identity' ]
+  }
+] : []
+
 var aliasModels = viaLitellm ? models : filter(models, x => !contains(x.apis, 'v1/messages'))
 
 resource aliases 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = [for m in aliasModels: {
@@ -195,9 +219,10 @@ resource aliases 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-
     backendModels: [
       {
         resourceId: resourceId('Microsoft.ApiManagement/aigateways/workspaces/modelProviders/models', gatewayName, 'default', viaLitellm ? 'litellm' : 'foundry-core', m.name)
+        when: contains(premiumModels, m.name) ? premiumCondition : null
       }
     ]
-    policies: aliasPolicies
+    policies: concat(aliasPolicies, dailyPolicy)
   }
 }]
 
@@ -207,4 +232,5 @@ output gatewayPrincipalId string = gateway.identity.principalId
 output gatewayHost string = gateway.properties.frontend.defaultHostname
 output openAiBaseUrl string = 'https://${gateway.properties.frontend.defaultHostname}/default/models/openai/v1'
 output anthropicBaseUrl string = 'https://${gateway.properties.frontend.defaultHostname}/default/models/anthropic'
-output aliasPolicies array = aliasPolicies
+output aliasPolicies array = concat(aliasPolicies, dailyPolicy)
+output premiumCondition string = premiumCondition

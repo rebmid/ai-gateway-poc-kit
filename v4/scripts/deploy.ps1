@@ -31,9 +31,26 @@ param(
   [string] $ClaudeFoundryResourceGroup = '',
   [string] $ClaudeFoundryAccount = '',
   [string[]] $ClaudeDeployments = @(),
-  [switch] $RotateKeys
+  [switch] $RotateKeys,
+  [switch] $SkipSignatureCheck
 )
 $ErrorActionPreference = 'Stop'
+
+# G12: run only a LiteLLM image pinned by digest and signed by LiteLLM's release workflow. LiteLLM signs its GHCR
+# images with cosign, keyless from v1.111.0-dev.3 (docs.litellm.ai, "Docker Image Security Guide").
+if ($LitellmImage -notmatch '@sha256:[0-9a-f]{64}$') {
+  throw "Pin the LiteLLM image by digest, for example ghcr.io/berriai/litellm-database@sha256:<digest>."
+}
+if (-not $SkipSignatureCheck) {
+  if (-not (Get-Command cosign -ErrorAction SilentlyContinue)) {
+    throw 'cosign is not installed. Install it, or pass -SkipSignatureCheck to deploy an unverified image.'
+  }
+  cosign verify `
+    --certificate-identity 'https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main' `
+    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' $LitellmImage | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "The signature on $LitellmImage did not verify. Not deploying it." }
+  Write-Host 'LiteLLM image signature verified'
+}
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $infra = Join-Path $here '../infra/main.bicep'
 
@@ -123,6 +140,10 @@ if ($RouteVia -eq 'foundry' -and $ClaudeDeployments.Count -gt 0) {
     -Deployments $ClaudeDeployments -PoliciesJson $policies
 }
 
+# Run the budget sync once now, so the premium-model condition and the overrides apply without waiting 15 minutes.
+az containerapp job start -g $rg -n $out.budgetSyncJobName.value -o none 2>$null
+if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not start the budget sync job; it runs on its schedule anyway.' }
+
 & (Join-Path $here '../../v2/scripts/connect-telemetry.ps1') -ResourceGroup $rg -GatewayName $out.gatewayName.value `
   -AppInsightsId $out.appInsightsId.value -GatewayPrincipalId $out.gatewayPrincipalId.value
 
@@ -131,4 +152,5 @@ Write-Host "Gateway (OpenAI):    $($out.gatewayOpenAiBaseUrl.value)"
 Write-Host "Gateway (Anthropic): $($out.gatewayAnthropicBaseUrl.value)"
 Write-Host "LiteLLM (internal):  $litellmUrl"
 Write-Host "Key Vault:           $($out.keyVaultName.value)"
+Write-Host "Claude Code OTLP:    $($out.otelCollectorUrl.value)   (put it in client/managed-settings.json)"
 Write-Host 'Next: run the gating tests in docs/EDGE-TEST-PLAN.md, then scripts/new-developer.ps1 for each developer.'

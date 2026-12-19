@@ -1,6 +1,6 @@
 # v4 gating tests
 
-Run ET-01 to ET-04 first. They decide whether `routeVia` can stay `litellm`. If ET-01 or ET-03 fails, redeploy with `routeVia=foundry` and accept G8, G11 and G14 in [GAPS.md](GAPS.md).
+Run ET-01 to ET-04 first, then ET-13 to ET-16 for the controls added on 19 December. They decide whether `routeVia` can stay `litellm`. If ET-01 or ET-03 fails, redeploy with `routeVia=foundry` and accept G8, G11 and G14 in [GAPS.md](GAPS.md).
 
 | ID | Settles | Steps | Pass when |
 |-|-|-|-|
@@ -14,3 +14,10 @@ Run ET-01 to ET-04 first. They decide whether `routeVia` can stay `litellm`. If 
 | ET-08 | IP filter | Call the gateway from an address outside `gatewayAllowedCidrs`. | 403. |
 | ET-09 | Rate limits | A key sends 200 requests in a minute. | About 120 succeed, the rest get 429. |
 | ET-10 | G6: team report | Run `team-spend.py` after a day of pilot traffic. | Totals per team match the sum of their keys in the gateway portal (Monitoring › Models). |
+| ET-11 | G13: content safety for Claude | Not built. On a test gateway, enable agent-hook authoring and add an `agentHooks` policy with `preModelCall` on a Claude model, pointing at a function that calls Azure AI Content Safety (Prompt Shields and text moderation) and answers allow or deny. Send a benign prompt and a clearly harmful one. | The harmful prompt is refused before Foundry is called, and the benign one passes. If the gateway refuses `preModelCall` on a model (the labs only show tool hooks), route Claude through LiteLLM with its `azure/prompt_shield` and `azure/text_moderations` guardrails instead. |
+| ET-12 | G1: daily cap beside monthly | Deploy with `developerDailyUsd=1`, then spend past USD 1 in a day with one key. | 403 `LlmCostQuotaExceeded` near USD 1 while the monthly counter still has room. If the gateway rejects two cost limits on one alias, set `developerDailyUsd=0`. |
+| ET-13 | G11: Claude Code telemetry | Install `client/managed-settings.json` on a test machine on the private network and run a Claude Code session through the gateway. | `AppTraces` shows `api_request` events with `session.id`, `user.email`, `model` and `cost_usd` within five minutes. Fix the field names in `client/README.md` if the exporter maps them differently. |
+| ET-14 | G2: one cap across gateway and LiteLLM | Give a test developer USD 5. Spend USD 3 on images through LiteLLM, wait for the budget sync, then spend on chat through the gateway. | The gateway stops the key near USD 2 of chat (override = 5 - 3), and LiteLLM refuses more images once the total reaches USD 5. Note the lag. |
+| ET-15 | G6: team hard stop | Give a test team USD 2 across two keys and spend past it. | Within one sync run both gateway keys are `suspended` and their LiteLLM keys blocked. Raise the team budget and redeploy: both come back at the next run. |
+| ET-16 | G5: premium models | Call `claude-opus-5-5` with a standard-tier key and with a premium-tier key, under both `routeVia` values. | Standard gets 503 with no backend call; premium gets 200. |
+| ET-17 | Protocol fidelity with Acme's real agents (requirements 1.1 ask 4, rows 1 to 3) | Under both `routeVia` values: Claude Code with extended thinking, tool use and a long session that should hit the prompt cache; Codex on the Responses API with reasoning effort and tool calls; OpenCode on Chat Completions with an image and a PDF input. Stream every call. | Each agent completes its task; Claude Code's cache reads appear in usage (`cache_read_input_tokens` above zero) and in the gateway's cost; thinking blocks and tool calls arrive intact. Record any parameter that was dropped. |

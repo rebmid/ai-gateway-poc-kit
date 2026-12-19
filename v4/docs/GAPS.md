@@ -58,3 +58,54 @@ Researched on 19 December 2026 against the AI Gateway 2026-11-01 schema, Microso
 | G13 | No at the gateway (lab 08); Foundry has no built-in filter for Claude | ET-11: `preModelCall` hook to Azure AI Content Safety (untested); else LiteLLM Azure guardrails for Claude |
 | G14 | No at the gateway (hooks only allow or deny) | Managed `CLAUDE.md` for Claude Code; LiteLLM for other clients |
 | G15 | Preview, needs subscription enablement (lab 18) | Ask Microsoft to enable it now; keep `ipFilter` |
+## Audit against Acme's requirements (19 December 2026, after the gap fixes)
+
+Each row of Acme's requirements document, checked against v4 as built now. **Built** means designed and compiled, not deployed or tested. Nothing has been deployed. Where the two routing modes differ, both are given.
+
+| Area | Rows | Status | What is left |
+|-|-|-|-|
+| Protocols: Messages, Responses, Chat Completions | 1 to 3, constraint 1 | **Untested** | No test yet proves extended thinking, `cache_control`, tool streaming, or image and PDF inputs survive the gateway (and LiteLLM). Added ET-17 with Claude Code, Codex and OpenCode, which is also Acme's ask 4 in section 1.1. |
+| Embeddings | 4 | Built | Gateway route and cost. |
+| Images and rerank | 5, 6 | Partly | Served and priced by LiteLLM on the private network, not through the Microsoft layer. Now inside the same USD cap through the budget sync, up to 15 minutes behind. |
+| One hostname, one credential | 8 | Partly | Two endpoints and two keys per developer: the gateway, and LiteLLM for images and rerank. |
+| Stable aliases | 9 | Built | |
+| Declarative lifecycle, drift detection | 10 | Partly | Models and aliases are in Bicep, but with `routeVia=foundry` Claude is published by a CLI script, and nothing detects drift. |
+| Model allow-list per caller | 11 | Built (tiers) | Premium models for premium-tier keys only. Not a free-form list per key, and not yet the restricted-contract rule (deny Claude per engagement, section 5.4), though the same condition can express it. |
+| Request normalisation | 12 | Partly | `drop_params` on in LiteLLM (added today). With `routeVia=foundry` nothing normalises. |
+| System message | 13 | Partly | With `routeVia=litellm`, LiteLLM injects it. Otherwise only Claude Code gets it, through the managed CLAUDE.md, which is an instruction file, not a per-request system message. Codex and OpenCode don't. |
+| Per-developer credential, team on credential | 14, 15 | Built | Gateway key per developer in Key Vault; team in the display name. |
+| Entra for callers, admin SSO | 16, 17 | Partly / Built | Apps use Entra. Coding agents still use keys, as Acme expected. |
+| USD per developer across models and modalities, hard stop | 18, constraint 3 | **Partly** | Hard stop and per-person dollars: built. Across modalities: built through the sync, with lag. Rolling 30 days: **not met**, calendar month only (daily cap optional). Overshoot possible under concurrency (lab 07). |
+| Rate limits | 19 | Built | Per key at the gateway. One quota across regions is still question 3. |
+| Team budget | 20 | Built | Hard stop by suspending keys, up to 15 minutes behind. |
+| Budget error visible to the developer | 21 | **Not met** | Claude Code still shows the 403 as a sign-in error. The platform team now gets an alert at 80 percent and 100 percent; developers aren't emailed. |
+| Full bodies for every call | 22 | Partly | Gateway payload capture (and Langfuse with `routeVia=litellm`). Completeness for streamed calls unproved (ET-05, section 5.3). |
+| Session ID on every call, on all three protocols | 23, 25 | **Partly** | Claude Code: Acme's launcher session ID and tags ride on Claude Code's own telemetry (client pack, ET-13). Codex and OpenCode: only with `routeVia=litellm` and only if ET-03 passes. |
+| Session-to-commit join, fail closed | 24, constraint 4 | **At risk** | Claude Code calls join by `AI-Session`. Prompt bodies still join to the session only by key and time window unless ET-03 passes. Acme said this chain can't be weakened. |
+| Cost per credential, team, model | 26 | Built | Gateway telemetry plus the team map. |
+| Observability export | 27 | Built | OpenTelemetry to Application Insights, plus the Claude Code collector. |
+| Trace UI for non-engineers | 28 | Partly | Langfuse only with `routeVia=litellm`; otherwise KQL or workbooks (question 9). |
+| Guardrails per credential | 29 | **Not met** | Untested agent hook (ET-11), or LiteLLM guardrails. |
+| Content safety and prompt injection | 30 | **Not met** | Gateway policy doesn't block yet; Foundry doesn't filter Claude. ET-11. |
+| Secret and PII detection | 31 | **Not met** | Same hook could do it; not built. |
+| Managed identity to Foundry, no keys | 32 | Built | Foundry local auth off. LiteLLM to Claude with managed identity is ET-06. |
+| Failover across regions | 33, section 2.1 | **Not met** | Single region. Aliases can fail over (lab 29), but no second region is built, and one budget across gateways is unanswered (question 3). |
+| Scaling | 34 | Built | Gateway is PaaS; LiteLLM scales 2 to 20 where still used. |
+| Private networking | 35 | Partly | Gateway stays public behind `ipFilter`; its private endpoint is preview and needs Microsoft to enable the subscription. |
+| Caching | 36 | Not built | Low priority for Acme. |
+| IaC on AVM | 37 | Built | AVM everywhere except the gateway, App Insights and one custom role, each for a stated reason. |
+| Image supply chain | 38 | Partly | LiteLLM must be digest-pinned and cosign-verified (added today). The Azure CLI and collector images are pinned by tag only. |
+| Vendor support | 39 | Partly | Gateway is Microsoft-supported; LiteLLM stays self-supported while it is in the path. |
+
+**Section 5.8, the reasons Acme wants Microsoft at the edge:** account-key path closed; stable hostname closed; master key, database single point of failure and image supply chain reduced but present while LiteLLM is in the path (much smaller with `routeVia=foundry`); content safety **not closed**.
+
+**New risks the fixes introduce:** the sync runs every 15 minutes, so a developer can overshoot between runs; a Bicep redeploy resets the overrides until the next run; the job's identity is Contributor on the gateway and can read OTelLogs, which may hold prompts; the collector has no authentication of its own (private network and IP rules only).
+
+**The gaps that remain, in order of risk to Acme**
+
+1. **Provenance (rows 23 and 24, constraint 4).** Only Claude Code is covered end to end. Codex and OpenCode depend on ET-03 with LiteLLM in the path. This is the one Acme called non-negotiable.
+2. **Content safety and guardrails (rows 29 to 31).** Nothing blocks Claude prompts today. ET-11 decides whether a gateway hook can.
+3. **Multi-region (row 33, section 2.1).** Not built, and the budget-across-gateways answer has to come from Microsoft.
+4. **Protocol fidelity (rows 1 to 3).** Plausible but unproved. ET-17.
+5. **Budget semantics (rows 18 and 21).** Calendar month, not rolling; misleading error for Claude Code; up to 15 minutes of lag across modalities.
+6. **Second door for images and rerank (rows 5, 6, 8).** Works, but it isn't the Microsoft layer and needs a second key.

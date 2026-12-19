@@ -11,7 +11,10 @@
     3. mints a LiteLLM key limited to the image and rerank models, with its own rolling 30-day budget, and stores it
        as litellm-<key name>. LiteLLM is internal, so run this from Acme's private network.
 
-  The two budgets are separate: the gateway cannot see image or rerank spend (docs/GAPS.md, G2).
+  The gateway cannot see image or rerank spend, so the budget sync job (budget_sync.py, every 15 minutes) keeps
+  the two in step: it lowers the gateway override by the LiteLLM spend and caps the LiteLLM key at what is left of
+  the developer's monthly USD (docs/GAPS.md, G2). -MediaBudgetUsd is only the starting cap until the first run.
+  user_id is set to the key name because the sync reads LiteLLM spend by user_id.
 
 .EXAMPLE
   ./new-developer.ps1 -ResourceGroup rg-acme-pilot-aigw -GatewayName aigw-acme-pilot -KeyVault kv-acme-pilot-x `

@@ -69,6 +69,8 @@ model_list:
       mode: rerank
 
 litellm_settings:
+  # Row 12, request normalisation: drop parameters a backend does not support instead of failing the call.
+  drop_params: true
   enable_azure_ad_token_refresh: true
   success_callback: ["langfuse"]
   failure_callback: ["langfuse"]

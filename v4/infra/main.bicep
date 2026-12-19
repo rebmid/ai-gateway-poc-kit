@@ -34,8 +34,19 @@ param dailySpendAlertUsd int = 400
 @description('USD per developer per calendar month at the gateway.')
 param developerMonthlyUsd int = 200
 
-@description('Developers: [{ key: "dev-jdoe", team: "platform", monthlyUsd?: 300 }].')
+@description('Developers: [{ key: "dev-jdoe", team: "platform", tier?: "premium", monthlyUsd?: 300 }].')
 param developers array
+
+@description('Aliases only premium-tier keys may call (G5).')
+param premiumModels array = [ 'claude-opus-5-5' ]
+
+@description('Optional daily cap per caller beside the monthly one (G1). 0 = off.')
+param developerDailyUsd int = 0
+
+@description('Team budgets for the hard stop (G6): [{ team, monthlyUsd }].')
+param teams array = []
+param enforceTeams bool = true
+param deployOtelCollector bool = true
 
 param claimOverrides array = []
 param tokensPerMinute int = 400000
@@ -176,6 +187,8 @@ module gateway 'gateway-edge.bicep' = {
     models: gatewayModels
     developers: developers
     developerMonthlyUsd: developerMonthlyUsd
+    premiumModels: premiumModels
+    developerDailyUsd: developerDailyUsd
     claimOverrides: claimOverrides
     tokensPerMinute: tokensPerMinute
     requestsPerMinute: requestsPerMinute
@@ -194,6 +207,32 @@ module finops '../../v3/infra/finops.bicep' = {
     workspaceResourceId: foundation.outputs.workspaceResourceId
     alertEmails: costAlertEmails
     dailySpendAlertUsd: dailySpendAlertUsd
+  }
+}
+
+module ops 'ops-behind.bicep' = {
+  name: 'v4-ops'
+  scope: resourceGroup(rgName)
+  dependsOn: [ rg ]
+  params: {
+    baseName: environmentName
+    location: location
+    tags: tags
+    environmentResourceId: litellm.outputs.environmentResourceId
+    gatewayName: gateway.outputs.gatewayName
+    workspaceName: foundation.outputs.workspaceName
+    appInsightsName: foundation.outputs.appInsightsName
+    keyVaultName: litellm.outputs.keyVaultName
+    actionGroupId: finops.outputs.actionGroupId
+    litellmUrl: litellm.outputs.litellmUrl
+    developers: developers
+    developerMonthlyUsd: developerMonthlyUsd
+    teams: teams
+    enforceTeams: enforceTeams
+    premiumModels: premiumModels
+    premiumCondition: gateway.outputs.premiumCondition
+    deployOtelCollector: deployOtelCollector
+    developerPrivateCidrs: developerPrivateCidrs
   }
 }
 
@@ -252,3 +291,5 @@ output keyVaultName string = litellm.outputs.keyVaultName
 output appInsightsId string = foundation.outputs.appInsightsId
 output workspaceName string = foundation.outputs.workspaceName
 output workspaceResourceId string = foundation.outputs.workspaceResourceId
+output budgetSyncJobName string = ops.outputs.budgetSyncJobName
+output otelCollectorUrl string = ops.outputs.otelCollectorUrl

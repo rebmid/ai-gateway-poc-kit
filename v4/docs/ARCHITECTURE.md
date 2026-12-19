@@ -9,6 +9,8 @@ flowchart TB
     LL["LiteLLM, internal only<br/>session ID, Langfuse, system message<br/>image and rerank keys, own budget"]
     FC["Foundry core<br/>text, Claude, embeddings<br/>no keys, private"]
     FM["Foundry media<br/>images, rerank<br/>no keys, private"]
+    JOB["Budget sync job, every 15 min<br/>one cap across gateway and LiteLLM<br/>team stop, premium models, warnings"]
+    OTC["OpenTelemetry collector<br/>Claude Code session telemetry"]
   end
   AZ["Azure cost layer<br/>RG budgets on actual and forecast<br/>cost tags, spend alerts, team spend report"]
 
@@ -20,6 +22,10 @@ flowchart TB
   Devs -- "private network: images and rerank only" --> LL
   LL -- "managed identity" --> FM
   AIGW -- "OpenTelemetry: cost per key" --> AZ
+  JOB -- "overrides, key state, alias conditions" --> AIGW
+  JOB -- "key budgets, block" --> LL
+  Devs -- "Claude Code OTLP, private network" --> OTC
+  OTC --> AZ
 ```
 
 | File | What it deploys |
@@ -32,4 +38,7 @@ flowchart TB
 | `litellm/config.yaml` | LiteLLM models (managed identity to Foundry), Langfuse, image and rerank key defaults |
 | `scripts/deploy.ps1` | Generates secrets, deploys, registers the gateway's key in LiteLLM, connects telemetry |
 | `scripts/new-developer.ps1` | Stores a developer's gateway key in Key Vault and mints their image and rerank key |
-| `scripts/team-spend.py` | Month-to-date spend per team against team budgets (a report, not a stop) |
+| `scripts/team-spend.py` | Month-to-date spend per team against team budgets (a report; the budget sync does the stop) |
+| `infra/ops-behind.bicep` | Budget sync Container Apps job and its identity and roles, the budget warning alert, the Claude Code OpenTelemetry collector |
+| `scripts/budget_sync.py` | What the job runs: one cap across gateway and LiteLLM, team hard stop, 80 percent lines, premium-model condition |
+| `client/` | Claude Code managed settings (gateway URL, telemetry) and organization CLAUDE.md |
