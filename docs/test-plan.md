@@ -27,3 +27,11 @@ The tests marked **batch** run together with `infra/test/batch-tests.ps1` (`-Pla
 | TC-41 | 24 | Time the log query after a call | Record the delay between the call and the row being queryable, and compare it with how long Acme's CI gate waits. **Batch.** |
 | TC-51 | 35 | Turn off public access to Foundry, then call through the gateway | Works from the gateway, fails from the internet. **Batch.** |
 | TC-60 | Section 5 | Retention | Confirm the tables keep 2,556 days (seven years) total and the archive blocks deletes. **Batch.** |
+| TC-70 | Calls | A model-call hook for Acme's prompt monitoring tool: `agentHooks` with `preModelCall` and `postModelCall` on an alias and on a model, calling a stand-in decision service | The stand-in sees each model call and its deny stops the call, or the gateway's refusal is recorded. **Asks test** ([evidence-asks.md](evidence-asks.md)) |
+| TC-71 | Calls | Drop to a cheaper model when a budget runs out: a budget on gpt-5-mini, then gpt-5.4-nano, through an alias rule on 403 and through the model's fallback policy | The caller is moved to gpt-5.4-nano with no 403, or the 403 is recorded. **Asks test** |
+| TC-72 | Calls | Cost per product: one key per product | Spend per product from the gateway logs matches the calls made. **Asks test** |
+| TC-73 | A9 | MCP tool blocking: allow and block lists on a tool server | Only allowed tools are listed, and blocked tools are refused. **Asks test** |
+| TC-74 | A9 | Per-user tool rights: AI Gateway Tools User on one MCP server only | That server answers with an Entra sign-in; another answers 403. **Asks test** |
+| TC-75 | 11 | Model access by developer group: AI Gateway Models User on one alias only | That alias answers with an Entra sign-in; another answers 403. **Asks test** |
+| TC-76 | 20 | Team budget: a cost limit counted for every caller of a team alias | One developer spends the team budget and the next developer's first call gets 403. **Asks test** |
+| TC-77 | Section 5 | Copy the gateway tables into the write-once archive with a data export rule | The archive gets `am-otellogs` and `am-otelspans`. **Asks test** |

@@ -130,6 +130,10 @@ module evidence 'br/public:avm/res/storage/storage-account:0.33.4' = {
       immutabilityPolicy: {
         immutabilityPeriodSinceCreationInDays: evidenceRetentionDays
         state: 'Unlocked'
+        // The Log Analytics data export rule that copies the gateway tables here writes append blobs. Learn: an
+        // immutable account needs protected append writes allowed for data export. Blobs still can't be changed or
+        // deleted; new blocks can only be added at the end.
+        allowProtectedAppendWrites: true
       }
     }
     blobServices: {
