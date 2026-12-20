@@ -37,6 +37,17 @@ what LiteLLM does that the gateway doesn't, today:
 Rows 23 and 25 add the session ID and tags on every call, which LiteLLM stores today. The lab showed the gateway
 doesn't record them ([TC-20](docs/evidence-tc20.md)), but LiteLLM behind it still does ([TC-22](docs/evidence-tc22.md)).
 
+The gateway also keeps no answer for streamed calls (row 22). LiteLLM behind the gateway closes both gaps, and the lab
+proved it on 20 Dec: its spend log kept the full prompt, the full answer and the session ID of streamed and
+non-streamed calls, with nothing cut ([TC-22](docs/evidence-tc22.md)). Acme's LiteLLM needs two settings for this:
+
+- `STORE_PROMPTS_IN_SPEND_LOGS=true`: store each call's request and answer in the spend log.
+- `MAX_STRING_LENGTH_PROMPT_IN_DB` raised (the lab used `1000000`): by default LiteLLM cuts any stored text over
+  2,048 characters.
+
+What is still asked of Microsoft (headers in the gateway's telemetry, streamed answers, `traceparent`) is listed in
+[requirements coverage](docs/requirements-coverage.md#asks-to-microsoft).
+
 ## Budgets: what stops a developer's spend
 
 Which part enforces the dollar budget depends on the route a call takes.

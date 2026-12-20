@@ -117,6 +117,10 @@ Run with -StoreTest on 20 Dec 2026 03:09 UTC in `aigw-nonprod`. LiteLLM setting 
 | S3 | Chat, streamed, prompt over 2,048 characters, long answer | 200 | 2376 / 2376 | 2991 / 2991 | yes | no | The repeated guidance can be condensed to three clear, inter |
 <!-- store:end -->
 
+**Result, 20 Dec: passed.** All three calls, two of them streamed, have a spend log row with the session ID and
+the full prompt and answer, the same length as what was sent and received, with nothing cut. Acme's LiteLLM needs the
+same two settings: `STORE_PROMPTS_IN_SPEND_LOGS=true` and a raised `MAX_STRING_LENGTH_PROMPT_IN_DB`.
+
 ## Limits
 
 - The developer's two keys aren't tied together. A developer holding someone else's LiteLLM key could send it with
@@ -125,7 +129,8 @@ Run with -StoreTest on 20 Dec 2026 03:09 UTC in `aigw-nonprod`. LiteLLM setting 
 - Anything inside the virtual network can call LiteLLM directly with a LiteLLM key, skipping the gateway budget.
   Production needs LiteLLM to check the gateway's header, or a network rule that allows only the gateway's subnet.
 - LiteLLM's keys and spend log live in a Postgres sidecar with no disk: a restart loses them. Fine for a test only.
-- One protocol (chat completions), non-streamed.
+- One protocol, Chat Completions: non-streamed for A to C, streamed and non-streamed for S. Responses and Anthropic
+  Messages through LiteLLM are not tested.
 - TC-21 reached a public backend. This is the first test of a custom provider over the gateway's private backend
   subnet. If A1 never answers 200, check that first.
 
