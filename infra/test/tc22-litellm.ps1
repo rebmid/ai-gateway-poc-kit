@@ -10,6 +10,8 @@
     C1 The gateway's own per-developer USD budget still stops the caller (403 LlmCostQuotaExceeded).
        Finding from the first run: it doesn't, because the gateway puts no cost on custom-provider calls.
     C2 LiteLLM's own per-key budget stops a developer on this route (a second LiteLLM key, max_budget USD 0.005).
+    S  With -StoreTest: LiteLLM keeps the full prompt and answer of streamed and non-streamed calls in its spend log,
+       with the session ID from Acme's header x-litellm-session-id (row 22, and rows 23 and 25 for streamed calls).
   For C the test key gets a tiny budget override (default USD 0.02) on the gateway-scope costLimit, added with
   scripts/set-gateway-policies.ps1. -Cleanup puts the policy back exactly as the main deployment defines it.
 
@@ -20,6 +22,11 @@
     ./infra/test/tc22-litellm.ps1             deploy, run A, B and C, write the results (about 15 to 25 minutes)
     ./infra/test/tc22-litellm.ps1 -LiteLLMBudget   redeploy (LiteLLM restarts with an empty database), run A, B and C2,
                                                    skip C1; write the results (about 15 minutes)
+    ./infra/test/tc22-litellm.ps1 -StoreTest -Plan   what-if for the stored-prompts test, changes nothing
+    ./infra/test/tc22-litellm.ps1 -StoreTest  redeploy with LiteLLM's store_prompts_in_spend_logs on (LiteLLM restarts
+                                              with an empty database), make 3 calls with Acme's header names, compare
+                                              what the spend log stored with what was sent and received, write the
+                                              results (about 15 minutes, a few US cents). No budget override.
     ./infra/test/tc22-litellm.ps1 -Collect    no redeploy: run A and B again on what is deployed, read the logs,
                                               record C from the gateway's logs, write the results (about 10 minutes)
     ./infra/test/tc22-litellm.ps1 -Cleanup    remove every test piece and the test budget override
@@ -32,10 +39,12 @@ param(
   [switch] $Cleanup,
   [switch] $Collect,
   [switch] $LiteLLMBudget,
+  [switch] $StoreTest,
   [double] $TestBudgetUsd = 0.02,
   [int] $MaxBudgetCalls = 40
 )
 $ErrorActionPreference = 'Stop'
+if ($StoreTest -and ($Collect -or $LiteLLMBudget -or $Cleanup)) { throw '-StoreTest runs on its own (with or without -Plan).' }
 $repo = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $template = Join-Path $PSScriptRoot 'tc22-litellm.bicep'
 $evidence = Join-Path $repo 'docs/evidence-tc22.md'
@@ -118,13 +127,18 @@ $paramFile = Join-Path ([IO.Path]::GetTempPath()) "tc22-$([guid]::NewGuid()).jso
     budgetLitellmKey = @{ value = $budgetLitellmKey }
     postgresPassword = @{ value = (New-Secret 32) }
     gatewayBackendSecret = @{ value = (New-Secret 40) }
+    storePromptsInSpendLogs = @{ value = [bool]$StoreTest }
   }
 } | ConvertTo-Json -Depth 5 | Set-Content -Path $paramFile -Encoding utf8NoBOM
 
 try {
   if ($Plan) {
     az deployment group what-if -g $rg -n $deploymentName -f $template -p "@$paramFile"
-    Write-Host "`nNothing was changed. The run also adds a USD $TestBudgetUsd budget override for the '$testKeyName' key on the gateway-scope costLimit."
+    if ($StoreTest) {
+      Write-Host "`nNothing was changed. The run turns on LiteLLM's stored prompts and answers (STORE_PROMPTS_IN_SPEND_LOGS) in ca-tc22-litellm only. It adds no budget override."
+    } else {
+      Write-Host "`nNothing was changed. The run also adds a USD $TestBudgetUsd budget override for the '$testKeyName' key on the gateway-scope costLimit."
+    }
     return
   }
   Write-Host 'Deploying the TC-22 pieces (about 5 to 10 minutes)'
@@ -135,7 +149,7 @@ try {
 $t = Invoke-Az deployment group show -g $rg -n $deploymentName --query properties.outputs -o json | ConvertFrom-Json
 
 # ---- Test budget for the test key only, first in the override list (first match wins) ----
-if (-not $LiteLLMBudget) {
+if (-not $LiteLLMBudget -and -not $StoreTest) {
 $pol = @($mainPolicies | ConvertFrom-Json -AsHashtable)
 $cost = $pol | Where-Object { $_.type -eq 'costLimit' } | Select-Object -First 1
 $cost['overrides'] = @(@{ apiKeyResourceId = $t.testKeyId.value; amount = $TestBudgetUsd }) + @($cost['overrides'] | Where-Object { $_ })
@@ -197,6 +211,109 @@ for ($i = 1; $i -le 60; $i++) {
 }
 if ($ready.Status -ne 200) { throw "LiteLLM never answered 200 through the gateway (last: $($ready.Status) $($ready.Detail)). Check the ca-tc22-litellm container logs." }
 
+$wsId = Invoke-Az monitor log-analytics workspace show -g $rg -n $o.workspaceName.value --query customerId -o tsv
+# Log Analytics query API through az rest, so no CLI extension is needed. Returns one object per row.
+function Get-Rows([string] $q) {
+  $f = Join-Path ([IO.Path]::GetTempPath()) "tc22-q-$([guid]::NewGuid()).json"
+  try {
+    @{ query = $q } | ConvertTo-Json -Compress | Set-Content -Path $f -Encoding utf8NoBOM
+    $r = az rest --method post --url "https://api.loganalytics.io/v1/workspaces/$wsId/query" --resource 'https://api.loganalytics.io' --body "@$f" -o json 2>$null | ConvertFrom-Json
+  } finally { Remove-Item -Path $f -ErrorAction SilentlyContinue }
+  if (-not $r) { return @() }
+  $cols = @($r.tables[0].columns.name)
+  foreach ($row in $r.tables[0].rows) { $h = [ordered]@{}; for ($i = 0; $i -lt $cols.Count; $i++) { $h[$cols[$i]] = $row[$i] }; [pscustomobject]$h }
+}
+
+if ($StoreTest) {
+  # ---- S: what LiteLLM's spend log keeps of the prompt and the answer, streamed and not ----
+  $storeSession = "tc22-store-$(Get-Date -Format 'yyyyMMddHHmmss')"
+  $acme = @{ Authorization = "Bearer $gwKey"; 'x-litellm-api-key' = "Bearer $devLitellmKey"; 'x-litellm-session-id' = $storeSession; 'x-litellm-tags' = 'engagement:store-test,purpose:build,tool:codex' }
+  function Send-StoreCall([string] $prompt, [int] $maxTokens, [bool] $stream) {
+    $b = @{ model = $alias; messages = @(@{ role = 'user'; content = $prompt }); max_completion_tokens = $maxTokens }
+    if ($stream) { $b.stream = $true }
+    try {
+      $r = Invoke-WebRequest -Method Post -Uri $url -Headers $acme -ContentType 'application/json' -Body ($b | ConvertTo-Json -Depth 5) -SkipHttpErrorCheck -TimeoutSec 300
+    } catch { return [pscustomobject]@{ Status = 0; Answer = '' } }
+    $raw = if ($r.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r.Content) } else { "$($r.Content)" }
+    $answer = ''
+    if ([int]$r.StatusCode -eq 200) {
+      if ($stream) {
+        $sb = [Text.StringBuilder]::new()
+        foreach ($line in $raw -split "`n") {
+          $l = $line.Trim()
+          if (-not $l.StartsWith('data:')) { continue }
+          $d = $l.Substring(5).Trim()
+          if (-not $d -or $d -eq '[DONE]') { continue }
+          try { $j = $d | ConvertFrom-Json -Depth 50 } catch { continue }
+          foreach ($ch in @($j.choices)) { if ($ch.delta.content) { [void]$sb.Append($ch.delta.content) } }
+        }
+        $answer = $sb.ToString()
+      } else {
+        try { $answer = "$((($raw | ConvertFrom-Json -Depth 50).choices | Select-Object -First 1).message.content)" } catch { }
+      }
+    }
+    [pscustomobject]@{ Status = [int]$r.StatusCode; Answer = $answer }
+  }
+  # The third prompt is over 2,048 characters, LiteLLM's default limit for stored text, and asks for a longer answer.
+  $long = (1..14 | ForEach-Object { "Paragraph $($_): a team keeps its build green by running unit tests on every change, reviewing failures the same day, and deleting flaky tests instead of retrying them." }) -join ' '
+  $calls = @(
+    @{ Id = 'S1'; Case = 'Chat, not streamed, short prompt'; Prompt = 'Reply with two plain sentences about why code review matters.'; Max = 1500; Stream = $false }
+    @{ Id = 'S2'; Case = 'Chat, streamed, short prompt'; Prompt = 'Reply with two plain sentences about why unit tests matter.'; Max = 1500; Stream = $true }
+    @{ Id = 'S3'; Case = 'Chat, streamed, prompt over 2,048 characters, long answer'; Prompt = "$long Summarise the advice above in about 500 words of plain prose."; Max = 6000; Stream = $true }
+  )
+  foreach ($c in $calls) {
+    $r = Send-StoreCall $c.Prompt $c.Max $c.Stream
+    $c.Status = $r.Status; $c.AnswerChars = $r.Answer.Length; $c.PromptChars = $c.Prompt.Length
+    Write-Host "  $($c.Id) $($c.Case) -> $($r.Status), answer $($r.Answer.Length) characters"
+  }
+
+  $storeQ = @"
+union isfuzzy=true ContainerAppConsoleLogs_CL, ContainerAppConsoleLogs
+| where TimeGenerated > ago(24h)
+| extend Line = coalesce(tostring(column_ifexists('Log_s', '')), tostring(column_ifexists('Log', '')))
+| where Line has 'tc22-store '
+| project Log_s = Line
+"@
+  function ConvertFrom-StoreLines($lines) {
+    @($lines | ForEach-Object { if ("$_" -match 'tc22-store (\{.*\})') { try { $Matches[1] | ConvertFrom-Json } catch { } } } |
+      Where-Object { $_.session_id -eq $storeSession } | Sort-Object { "$($_.start)" })
+  }
+  Write-Host 'Waiting for the spend log (up to 10 minutes)'
+  $stored = @()
+  for ($i = 1; $i -le 20; $i++) {
+    Start-Sleep -Seconds 30
+    $stored = ConvertFrom-StoreLines (@(Get-Rows $storeQ) | ForEach-Object { $_.Log_s })
+    if ($stored.Count -lt $calls.Count) {
+      az extension add -n containerapp --upgrade --only-show-errors --yes 2>$null | Out-Null
+      $stored = ConvertFrom-StoreLines @(az containerapp logs show -n $t.appName.value -g $rg --container ops --type console --tail 300 --format text 2>$null)
+    }
+    if ($stored.Count -ge $calls.Count) { break }
+  }
+  # Each row is matched to a call by the stored prompt's first words.
+  function Get-Head([string] $text) { (($text.Substring(0, [math]::Min(60, $text.Length))) -replace '[|\r\n]', ' ') }
+  $lines = [System.Collections.Generic.List[string]]::new()
+  $lines.Add("Run with -StoreTest on $((Get-Date).ToUniversalTime().ToString('d MMM yyyy HH:mm')) UTC in ``aigw-$EnvName``. LiteLLM setting ``store_prompts_in_spend_logs`` on, stored text limit raised to 1,000,000 characters. Session ``$storeSession`` sent in ``x-litellm-session-id``; tags in ``x-litellm-tags``. Spend log rows found for the session: $($stored.Count) of $($calls.Count).")
+  $lines.Add(''); $lines.Add('| Id | Case | Status | Prompt sent / stored (characters) | Answer received / stored (characters) | Session ID stored | Cut by LiteLLM | Stored answer starts |')
+  $lines.Add('|---|---|---|---|---|---|---|---|')
+  foreach ($c in $calls) {
+    $row = $stored | Where-Object { "$($_.prompt_head)" -eq (Get-Head $c.Prompt) -or $c.Prompt.StartsWith("$($_.prompt_head)") } | Select-Object -First 1
+    if ($row) {
+      $lines.Add("| $($c.Id) | $($c.Case) | $($c.Status) | $($c.PromptChars) / $($row.prompt_chars) | $($c.AnswerChars) / $($row.answer_chars) | $(if ($row.session_id -eq $storeSession) { 'yes' } else { 'no' }) | $(if ($row.cut) { 'yes' } else { 'no' }) | $(Get-Head "$($row.answer_head)") |")
+    } else {
+      $lines.Add("| $($c.Id) | $($c.Case) | $($c.Status) | $($c.PromptChars) / not found | $($c.AnswerChars) / not found | not found | | |")
+    }
+  }
+  if ($stored.Count -eq 0) { $lines.Add(''); $lines.Add('No stored rows were found for this session. Check the ops container log of ca-tc22-litellm for lines starting tc22-store.') }
+  $doc = Get-Content -Raw -Path $evidence
+  $start = '<!-- store:start -->'; $end = '<!-- store:end -->'
+  $before = $doc.Substring(0, $doc.IndexOf($start) + $start.Length)
+  $after = $doc.Substring($doc.IndexOf($end))
+  Set-Content -Path $evidence -Value ($before + "`n" + ($lines -join "`n") + "`n" + $after) -NoNewline -Encoding utf8NoBOM
+  $lines | Select-Object -Skip 2 | ForEach-Object { Write-Host $_ }
+  Write-Host "Results written to docs/evidence-tc22.md (Stored prompts and answers). LiteLLM keeps storing prompts until the next run without -StoreTest or -Cleanup."
+  return
+}
+
 $results = [System.Collections.Generic.List[object]]::new()
 function Add-Result($id, $case, $expected, $call) {
   $results.Add([pscustomobject]@{ Id = $id; Case = $case; Expected = $expected; Status = $call.Status; Detail = $call.Detail })
@@ -237,18 +354,6 @@ if (-not $Collect) {
 }
 
 # ---- Logs: LiteLLM spend rows (container log) and the gateway's own cost rows ----
-$wsId = Invoke-Az monitor log-analytics workspace show -g $rg -n $o.workspaceName.value --query customerId -o tsv
-# Log Analytics query API through az rest, so no CLI extension is needed. Returns one object per row.
-function Get-Rows([string] $q) {
-  $f = Join-Path ([IO.Path]::GetTempPath()) "tc22-q-$([guid]::NewGuid()).json"
-  try {
-    @{ query = $q } | ConvertTo-Json -Compress | Set-Content -Path $f -Encoding utf8NoBOM
-    $r = az rest --method post --url "https://api.loganalytics.io/v1/workspaces/$wsId/query" --resource 'https://api.loganalytics.io' --body "@$f" -o json 2>$null | ConvertFrom-Json
-  } finally { Remove-Item -Path $f -ErrorAction SilentlyContinue }
-  if (-not $r) { return @() }
-  $cols = @($r.tables[0].columns.name)
-  foreach ($row in $r.tables[0].rows) { $h = [ordered]@{}; for ($i = 0; $i -lt $cols.Count; $i++) { $h[$cols[$i]] = $row[$i] }; [pscustomobject]$h }
-}
 # Container console logs land in ContainerAppConsoleLogs_CL or ContainerAppConsoleLogs depending on the workspace;
 # isfuzzy skips whichever doesn't exist.
 $spendQ = @"

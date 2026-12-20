@@ -60,6 +60,12 @@ param litellmTestBudgetUsd string = '0.005'
 @secure()
 param postgresPassword string
 
+@description('Store each call\'s request and answer in LiteLLM\'s spend log (LiteLLM setting store_prompts_in_spend_logs). Off unless the run script\'s -StoreTest asks for it.')
+param storePromptsInSpendLogs bool = false
+
+@description('With storePromptsInSpendLogs, LiteLLM cuts any text longer than this in the stored request and answer. Its default is 2048 characters, too short for a full transcript.')
+param maxStoredTextChars string = '1000000'
+
 @secure()
 @description('Value of the header the gateway adds on every call to LiteLLM (a custom provider needs one). It is not a LiteLLM key.')
 param gatewayBackendSecret string
@@ -142,6 +148,12 @@ module environmentDns 'br/public:avm/res/network/private-dns-zone:0.8.1' = {
   }
 }
 
+// LiteLLM reads both settings from the environment on every call (spend_tracking_utils in v1.114.2).
+var storeEnv = storePromptsInSpendLogs ? [
+  { name: 'STORE_PROMPTS_IN_SPEND_LOGS', value: 'true' }
+  { name: 'MAX_STRING_LENGTH_PROMPT_IN_DB', value: maxStoredTextChars }
+] : []
+
 var litellmConfig = '''
 model_list:
   - model_name: gpt-5-mini
@@ -183,6 +195,11 @@ while true; do
   now=$(psql -h localhost -U litellm -d litellm -At -c "select to_char(max(\"startTime\"),'YYYY-MM-DD HH24:MI:SS.US') from \"LiteLLM_SpendLogs\" where \"startTime\" > '$last'" 2>/dev/null)
   if [ -n "$now" ]; then
     psql -h localhost -U litellm -d litellm -At -c "select 'tc22-spend ' || json_build_object('request_id',request_id,'start',\"startTime\",'status',status,'model',model_group,'user',\"user\",'key_alias',metadata->>'user_api_key_alias','session_id',session_id,'tags',request_tags,'tokens',total_tokens,'spend',spend)::text from \"LiteLLM_SpendLogs\" where \"startTime\" > '$last' and \"startTime\" <= '$now' order by \"startTime\"" 2>/dev/null
+    # With stored prompts on, also print the size and first words of each stored prompt and answer, so the run
+    # script can compare them with what the caller sent and received. The prompt is in proxy_server_request.
+    if [ "$STORE_PROMPTS_IN_SPEND_LOGS" = "true" ]; then
+      psql -h localhost -U litellm -d litellm -At -c "with s as (select request_id, \"startTime\", session_id, case when jsonb_typeof(proxy_server_request::jsonb) = 'string' then (proxy_server_request::jsonb #>> '{}')::jsonb else proxy_server_request::jsonb end as q, case when jsonb_typeof(response::jsonb) = 'string' then (response::jsonb #>> '{}')::jsonb else response::jsonb end as r from \"LiteLLM_SpendLogs\" where \"startTime\" > '$last' and \"startTime\" <= '$now') select 'tc22-store ' || json_build_object('request_id',request_id,'start',\"startTime\",'session_id',session_id,'stream',coalesce(q->>'stream','false'),'prompt_chars',length(q->'messages'->-1->>'content'),'answer_chars',length(r->'choices'->0->'message'->>'content'),'prompt_head',left(q->'messages'->-1->>'content',60),'answer_head',left(r->'choices'->0->'message'->>'content',60),'cut',(q::text || r::text) like '%skipped%chars%')::text from s order by \"startTime\"" 2>/dev/null
+    fi
     last="$now"
   fi
 done
@@ -225,12 +242,12 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
         image: litellmImage
         args: [ '--config', '/litellm/config.yaml', '--port', '4000' ]
         resources: { cpu: json('1.0'), memory: '2Gi' }
-        env: [
+        env: concat([
           { name: 'LITELLM_MASTER_KEY', secretRef: 'litellm-master-key' }
           { name: 'DATABASE_URL', secretRef: 'database-url' }
           { name: 'AZURE_CLIENT_ID', value: identity.outputs.clientId }
           { name: 'AZURE_CREDENTIAL', value: 'ManagedIdentityCredential' }
-        ]
+        ], storeEnv)
         volumeMounts: [ { volumeName: 'litellm-config', mountPath: '/litellm' } ]
       }
       {
@@ -256,6 +273,7 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
           { name: 'BUDGET_LITELLM_KEY', secretRef: 'budget-litellm-key' }
           { name: 'BUDGET_USD', value: litellmTestBudgetUsd }
           { name: 'POSTGRES_PASSWORD', secretRef: 'postgres-password' }
+          { name: 'STORE_PROMPTS_IN_SPEND_LOGS', value: storePromptsInSpendLogs ? 'true' : 'false' }
         ]
       }
     ]

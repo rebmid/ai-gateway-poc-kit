@@ -88,6 +88,29 @@ Gateway log rows (OTelLogs) for the `tc22-litellm` alias, last 24 hours:
 | tc22-litellm | 72 | 0 | 0 |  |
 <!-- results:end -->
 
+## Stored prompts and answers (row 22, and rows 23 and 25 on streamed calls)
+
+The gateway keeps the prompt of a streamed call but not its answer ([batch](evidence-batch.md)), and it keeps no
+session ID or tags. This test checks whether LiteLLM, already behind the gateway in Acme's set-up, keeps both.
+
+- **Setting.** LiteLLM's `store_prompts_in_spend_logs`, turned on with the environment variable
+  `STORE_PROMPTS_IN_SPEND_LOGS=true` in `ca-tc22-litellm` only. LiteLLM then stores the request body (with the
+  prompt) and the answer in each spend log row. By default it cuts any stored text over 2,048 characters, so the test
+  raises that limit (`MAX_STRING_LENGTH_PROMPT_IN_DB`) to 1,000,000. Both are read from LiteLLM v1.114.2's source,
+  `proxy/spend_tracking`; neither has been seen working yet.
+- **Calls.** Three chat calls through the gateway to `tc22-litellm`, with Acme's header names `x-litellm-session-id`
+  and `x-litellm-tags`: one not streamed, one streamed, and one streamed with a prompt over 2,048 characters and a
+  long answer.
+- **Pass.** Every call has a spend log row with the session ID, and the stored prompt and answer are the same length
+  as what was sent and received, with nothing cut.
+- **Run.** `./infra/test/tc22-litellm.ps1 -StoreTest -Plan`, then `./infra/test/tc22-litellm.ps1 -StoreTest`. It
+  redeploys the TC-22 pieces, so LiteLLM restarts with an empty database and new keys, and it adds no budget
+  override. Storing stays on until the next run without `-StoreTest`, or `-Cleanup`.
+
+<!-- store:start -->
+Not run yet.
+<!-- store:end -->
+
 ## Limits
 
 - The developer's two keys aren't tied together. A developer holding someone else's LiteLLM key could send it with
