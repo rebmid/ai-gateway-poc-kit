@@ -45,7 +45,28 @@ come from LiteLLM's own per-key budgets for this route.
 ## Results
 
 <!-- results:start -->
-Not run yet.
+Run on 20 Dec 2026 00:49 UTC in `aigw-nonprod`. Session `tc22-20261219163132`. Test budget USD 0.02 on `tc22-test`.
+
+| Id | Case | Expected | Got |
+|---|---|---|---|
+| A1 | Gateway key + valid LiteLLM key + session and tags | 200 | 200  |
+| A2 | Same, second call in the session | 200 | 200  |
+| B1 | Gateway key, no LiteLLM key | 401 from LiteLLM | 401 401 |
+| B2 | Gateway key + made-up LiteLLM key | 401 from LiteLLM | 401 401 |
+| B3 | Valid LiteLLM key, no gateway key | 401 from the gateway | 401 Unauthorized. Missing or invalid Entra ID token, or missing Data.All scope. |
+| C1 | Keep calling until the budget stops the key (40 calls, no stop) | 403 LlmCostQuotaExceeded | 200 no stop |
+
+LiteLLM spend log rows for this session (0):
+
+| Status | Model | User | Key alias | Session ID | Tags | Tokens | USD |
+|---|---|---|---|---|---|---|---|
+
+Gateway cost rows (OTelLogs) for `tc22-test`:
+
+| Model | Calls | USD |
+|---|---|---|
+
+No LiteLLM spend rows arrived within 10 minutes. Re-run the spend query in this file later.
 <!-- results:end -->
 
 ## Limits
