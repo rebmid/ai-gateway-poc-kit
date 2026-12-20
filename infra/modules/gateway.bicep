@@ -146,7 +146,7 @@ var developerOverrides = [for (d, i) in developers: {
   amount: d.?monthlyUsd ?? budgetAmount
 }]
 
-// One alias per model. Every alias carries the same two asset-level controls (scope 'resource', the only scope an
+// One alias per model. Every chat and Responses alias carries the same two asset-level controls (scope 'resource', the only scope an
 // alias accepts):
 //   tokenLimit    429 with Retry-After when a caller bursts (lab 06)
 //   contentSafety hate, self-harm, sexual, violence (lab 08). Lab 08: the gateway saves it but doesn't block with it
@@ -168,6 +168,12 @@ var aliasPolicies = [
     violenceSeverity: contentSafetyThreshold
   }
 ]
+
+// Embedding aliases carry the token limit only. In the lab on 20 Dec, every embedding alias with contentSafety answered
+// 500 "The managed input content-safety service is not configured correctly on this gateway", while the chat and
+// Responses aliases with the same policy answered 200 (docs/evidence-batch.md, TC-05). An embedding returns vectors,
+// not text, so there is no answer to screen.
+var embeddingAliasPolicies = filter(aliasPolicies, p => p.type != 'contentSafety')
 
 // The dollar budget is a gateway-scope policy: one counter per caller across ALL models, including Claude aliases
 // imported later (lab 07, "Choose where the budget applies"). Gateway-scope policies live in the policies array of
@@ -197,7 +203,7 @@ resource aliases 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-
     backendModels: [
       { resourceId: models[i].id }
     ]
-    policies: aliasPolicies
+    policies: contains(d.apis, 'embeddings') ? embeddingAliasPolicies : aliasPolicies
   }
 }]
 

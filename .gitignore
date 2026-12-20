@@ -7,4 +7,4 @@ __pycache__/
 .blocked-terms
 
 # Batch test run state (markers and call results, no secrets)
-infra/test/.batch-run.json
+infra/test/.batch-*.json

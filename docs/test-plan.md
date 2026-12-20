@@ -2,7 +2,7 @@
 
 What has to be proved in a real subscription, non-production first. These are the tests that turn "built" into "works". Each says what to do and what a pass looks like.
 
-The tests marked **batch** run together with `infra/test/batch-tests.ps1` (`-Plan` first, then the run, then `-Cleanup`). It uses two test keys, `tcb-dev-a` and `tcb-dev-b`, so no real developer's key or budget is touched, and writes [evidence-batch.md](evidence-batch.md).
+The tests marked **batch** run together with `infra/test/batch-tests.ps1` (`-Plan` first, then the run, then `-Cleanup`). It uses two test keys, `tcb-dev-a` and `tcb-dev-b`, so no real developer's key or budget is touched, and writes [evidence-batch.md](evidence-batch.md). First run 20 Dec; `-Rerun` repeats only what it left open (embeddings, streamed answers in the logs, failover, the blocked-call alert, retention).
 
 | ID | Row | Test | Pass looks like |
 |---|---|---|---|
@@ -19,7 +19,7 @@ The tests marked **batch** run together with `infra/test/batch-tests.ps1` (`-Pla
 | TC-21 | 23, 25 | Send the same headers to an echo backend behind the gateway | Done 19 Dec: all four forwarded, the developer key is not. [evidence-tc21.md](evidence-tc21.md) |
 | TC-22 | 23, 25, 26 | LiteLLM behind the gateway (`infra/test/tc22-litellm.ps1`): a developer LiteLLM key in `x-litellm-api-key`, a missing or made-up key, then spend past a tiny gateway budget (C1) and a tiny LiteLLM budget (C2) | Done 20 Dec: 200 with the developer, session and tags in LiteLLM's spend log; 401 for the bad keys; C1 no stop, because the gateway puts no cost on custom-provider calls; C2 422 `budget_exceeded` from LiteLLM after 5 calls. [evidence-tc22.md](evidence-tc22.md) |
 | TC-25 | 23, 25 | Send Acme's own header names (`x-litellm-session-id`, `x-litellm-tags`) and a `traceparent`, streamed and not, on Chat Completions and Responses; then the same headers through LiteLLM behind the gateway | Gateway route: record whether any value lands in any table (TC-20 found none for `x-` headers). LiteLLM route: the session and tags in LiteLLM's spend log for streamed calls too. **Batch.** |
-| TC-26 | 33 | An alias with a tiny primary deployment (capacity 1) and `gpt-5-mini` as backup, with one failure rule on 429 (lab 29). Send eight quick calls | Every call 200, and `x-ms-served-model` shows the backup answering once the primary is throttled. **Batch.** |
+| TC-26 | 33 | An alias with a tiny primary deployment (capacity 1) and a backup of a different model (`gpt-5.4-nano`), with one failure rule on 429 (lab 29). First call the tiny deployment alone, then the failover alias | The tiny deployment alone answers 429; every failover call answers 200, and `x-ms-served-model` shows the backup answering. 20 Dec: first try inconclusive (backup was the same model). **Batch, re-run.** |
 | TC-23 | 22 | With payload capture on, make streamed, non-streamed and failed calls on all three protocols | Every call has a full prompt and response, or the incomplete cases are listed. Record the table and the size cap. **Batch.** |
 | TC-24 | 22 | Try to read a prompt body as someone who is not in the prompt reader role | Denied. If the same table also holds usage rows, record that the role cannot separate them |
 | TC-30 | 30 | Send a prompt over the content safety threshold on OpenAI, Anthropic and Responses bodies | 400 on each, or the uncovered ones are listed |

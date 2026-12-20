@@ -15,7 +15,7 @@ developer or agent ──key──▶ Azure AI Gateway ──managed identity, p
 |---|---|---|
 | Gateway | AI Gateway, Foundry provider, one alias per model, one key per developer with the team on the key | 8, 9, 14, 15 |
 | Model catalogue | Mirrors Acme's mix: 2 Responses aliases (Codex models), 7 chat, 3 embeddings, plus 6 Claude added after deployment. Names live in the parameters files. Images and rerank have no gateway route yet | 1 to 8 |
-| Controls | One USD budget per developer per calendar month across all models, set at gateway scope (403 when reached); on every alias, a token limit per developer (429) and content safety (saved on the gateway; Foundry's content filter blocks with 400 until the gateway enforces it) | 18, 19, 21, 30 |
+| Controls | One USD budget per developer per calendar month across all models, set at gateway scope (403 when reached); on every alias, a token limit per developer (429); on chat and Responses aliases, content safety (saved on the gateway; Foundry's content filter blocks with 400 until the gateway enforces it). Embedding aliases have no content safety: in the lab it made every embedding call fail with 500 | 18, 19, 21, 30 |
 | Foundry | One account with local auth off and public access off, reached through a private endpoint by the gateway's managed identity | 32, 35 |
 | Network | VNet with the gateway's outbound subnet and the private endpoint subnet, private DNS zones | 35 |
 | Logging | Log Analytics, Application Insights with OTLP, prompt and response capture, a custom role that limits who can read prompt bodies, a write-once evidence archive | 22, 26, 28 |

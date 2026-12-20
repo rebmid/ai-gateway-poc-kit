@@ -21,19 +21,52 @@ cost little. Each one traces to a row of Acme's requirements matrix. The results
 ```powershell
 ./infra/test/batch-tests.ps1 -Plan      # what-if, changes nothing
 ./infra/test/batch-tests.ps1            # about 25 to 35 minutes, most of it waiting for the logs
-./infra/test/batch-tests.ps1 -Collect   # optional: re-read the logs later and rewrite the results
+./infra/test/batch-tests.ps1 -Rerun     # only what the first run left open, about 25 minutes
+./infra/test/batch-tests.ps1 -Collect   # optional: re-read the logs later and rewrite the results (add -Rerun for the re-run)
 ./infra/test/batch-tests.ps1 -Cleanup   # removes the test pieces
 ```
 
 - Two test keys, `tcb-dev-a` (team platform) and `tcb-dev-b` (team delivery). No real developer's key or budget is
   used or changed.
 - `tcb-dev-a` gets a USD 0.02 budget override for the run. The script takes it off at the end, even if the run fails.
-- The failover test adds a `gpt-5-mini` deployment with capacity 1 (billed per token, nothing while idle) and the alias
-  `tcb-failover`. Both are removed by `-Cleanup`.
+- The failover test adds a `gpt-5-mini` deployment with capacity 1 (billed per token, nothing while idle), the alias
+  `tcb-tiny-only` (that deployment alone) and the alias `tcb-failover` (that deployment first, `gpt-5.4-nano` as
+  backup). The embeddings test adds `tcb-embed-nocs` (`text-embedding-3-small` without content safety). All are
+  removed by `-Cleanup`.
 - Each call that matters carries a unique word in its prompt, so its rows can be found in the logs without relying on
   the key ID's format.
 - The TC-51 call goes straight to Foundry from the machine running the script, with that person's Azure sign-in.
 - Nothing written here contains a key, subscription ID, tenant ID, email or host name.
+
+## First run: what it showed
+
+Run on 20 Dec 2026 from 01:49 UTC. The raw results are in the next section. This is how to read them.
+
+**Proven**
+
+| Row | Result |
+|---|---|
+| 18 | One budget counter across two models. `tcb-dev-a` spent USD 0.0147 on `gpt-5-mini` and USD 0.0055 on `gpt-5.4-nano` (13 calls each), USD 0.0203 in all against a USD 0.02 budget, and was then refused with 403 on both. |
+| 18 | Calendar month. The 403 said the budget renews at 2027-01-01 00:00 UTC, the start of the next calendar month. |
+| 21 | The developer reads `LLM cost quota is exceeded. Try again in 11 days, 22 hours, …`. Another developer (`tcb-dev-b`) got 200 right after. |
+| 4 | The budget covers embeddings: `tcb-dev-a` was refused with 403 on an embedding alias once its budget was spent. |
+| 22 | The prompt is stored in `OTelLogs` (attribute `gen_ai.input.messages`) for streamed and non-streamed Chat Completions and Responses calls, and for calls Foundry rejected with 400. A 64 KB prompt was cut to 8,192 characters. |
+| 22 | The answer was found for non-streamed calls. For streamed calls it was not found; the re-run lists the answer fields of those rows to show whether the answer is missing or stored another way. |
+| 22 | Calls the gateway refused itself (401 with no key, 403 over budget) have no prompt stored. The 403s still have a row with their status, so they show in spend and alerts. |
+| 24 | Rows could be queried 3 to 9 seconds after the call (median 5 seconds, 7 calls). |
+| 15, 26 | The RUNBOOK spend query matched the calls made for every key and model but one: `tcb-dev-b` on `gpt-5-mini` showed 9 against 8. The ninth was the script's own call that waited for the new key to work, which the first version of the script didn't count. The query was right; the script now counts that call. |
+| 35 | Foundry has public network access and key auth turned off. A call straight to Foundry from the internet with an Entra token was refused with 403 "Public access is disabled". 40 calls through the gateway answered 200. |
+
+**Found**
+
+| Row | Result |
+|---|---|
+| 4 | All three embedding aliases answered 500 "The managed input content-safety service is not configured correctly on this gateway". The chat and Responses aliases carry the same content safety policy and answered 200. The re-run calls the same embedding model through an alias without content safety. `infra/modules/gateway.bicep` now leaves content safety off embedding aliases; the re-run applies the same to the live aliases only if the test confirms the cause. |
+| 33 | Not proven. The tiny primary and the backup were both `gpt-5-mini` version 2025-08-07, and `x-ms-served-model` names the model, so every answer read `gpt-5-mini-2025-08-07` whichever deployment gave it. The re-run calls the tiny deployment on its own first, to show it answers 429, and uses `gpt-5.4-nano` as the backup. |
+| 23, 25 | Acme's own header names were not recorded by the gateway: the `x-litellm-session-id` and `x-litellm-tags` values and the `traceparent` trace IDs were not found in any table. Through LiteLLM behind the gateway, both calls (streamed and not) have LiteLLM spend rows with the session ID and the tags. Those rows were read from the LiteLLM container's log stream, because its console logs are not in the Log Analytics workspace; that is why the LiteLLM values show "not found in any table". |
+| Section 5 | Retention is 90 days on both tables: `scripts/set-evidence-retention.ps1` (RUNBOOK step 8) had not been run. The archive's write-once policy is 2,555 days and Unlocked, as built. No data export to the archive exists, so nothing is copied into it yet. |
+| Section 5.2 | Two resources have no `owner`, `costCenter` or `workload` tag: a smart detector alert rule and an action group. Both look like the pair Application Insights creates on its own (Failure Anomalies and Smart Detection); the run recorded only their types. The inherit-tag policy tags resources when they are created or updated; existing ones need a remediation task. The resource group budget showed USD 0 spent, because Cost Management lags by up to a day. |
+| Section 5.2 | The alert line in the results is wrong. It reads "fired at 01:25 UTC, first 403 at 01:51 UTC": the script compared a UTC time with a local time, so an earlier alert counted. That 01:25 alert followed the Codex budget test's 403s at 01:20 UTC ([evidence-codex-budget.md](evidence-codex-budget.md)), so the alert did fire about five minutes after a block, but not for this run. The re-run waits for an alert that starts after its own 403. |
 
 ## Results
 
@@ -189,8 +222,19 @@ Alias `tcb-failover`: `gpt-5-mini-tiny` (capacity 1) at priority 0, `gpt-5-mini`
 
 <!-- results:end -->
 
+## Re-run
+
+Only what the first run left open: the embeddings cause and fix, the answer fields of streamed calls, failover, the
+blocked-call alert, and retention after `set-evidence-retention.ps1`.
+
+<!-- rerun:start -->
+Not run yet.
+<!-- rerun:end -->
+
 ## Limits
 
+- The gateway logs the alias the caller sent. Failover calls count under `tcb-failover`, not under the model that
+  answered, so spend per model needs the alias-to-model mapping when an alias has more than one backend.
 - Claude can't be deployed in this subscription, so the Anthropic Messages protocol is not covered in TC-23 or TC-25.
 - The `x-litellm-tags` values are a guess (`engagement:…,purpose:…,tool:…`). Acme's document names the header but not
   the format of its values.
