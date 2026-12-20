@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" font-family="Segoe UI, Arial, Helvetica, sans-serif">
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6470"/></marker></defs>
+<rect width="1200" height="900" fill="#ffffff"/>
+<text x="600" y="36" font-size="21" font-weight="700" fill="#1b1f24" text-anchor="middle">Where Azure AI Gateway sits in your Azure estate</text>
+<text x="600" y="60" font-size="13.5" font-weight="400" fill="#4a525c" text-anchor="middle">The AI gateway gets its own subscription and spoke network under the Corp management group. Every other zone reaches it privately through the hub.</text>
+<rect x="20" y="100" width="195" height="150" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="117" y="128" font-size="15" font-weight="600" fill="#1b1f24" text-anchor="middle">Your corporate network</text>
+<text x="117" y="152" font-size="13" font-weight="400" fill="#4a525c" text-anchor="middle">Managed laptops</text>
+<text x="117" y="172" font-size="13" font-weight="400" fill="#4a525c" text-anchor="middle">Developers sign in to</text>
+<text x="117" y="190" font-size="13" font-weight="400" fill="#4a525c" text-anchor="middle">their CDE from here</text>
+<rect x="57" y="214" width="151" height="20" rx="10" fill="#e6f4ea" stroke="#1e7b34" stroke-width="1"/>
+<text x="65" y="228" font-size="11.5" font-weight="600" fill="#1e7b34" text-anchor="start">You have this today</text>
+<path d="M232 92V880" stroke="#9aa3ad" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="226" y="480" font-size="12" fill="#6b737d" text-anchor="middle" transform="rotate(-90 226 480)">trust boundary</text>
+<rect x="20" y="640" width="195" height="150" rx="10" fill="#fafbfc" stroke="#c9ced4" stroke-width="1"/>
+<text x="32" y="664" font-size="13" font-weight="600" fill="#1b1f24" text-anchor="start">How to read the tags</text>
+<rect x="32" y="676" width="151" height="20" rx="10" fill="#e6f4ea" stroke="#1e7b34" stroke-width="1"/>
+<text x="40" y="690" font-size="11.5" font-weight="600" fill="#1e7b34" text-anchor="start">You have this today</text>
+<rect x="32" y="704" width="130" height="20" rx="10" fill="#fff4e0" stroke="#9a5b00" stroke-width="1"/>
+<text x="40" y="718" font-size="11.5" font-weight="600" fill="#9a5b00" text-anchor="start">You planned this</text>
+<rect x="32" y="732" width="95" height="20" rx="10" fill="#e8f1fb" stroke="#0f4c8a" stroke-width="1"/>
+<text x="40" y="746" font-size="11.5" font-weight="600" fill="#0f4c8a" text-anchor="start">Recommended</text>
+<text x="32" y="772" font-size="11.5" font-weight="400" fill="#4a525c" text-anchor="start">Recommended = our advice,</text>
+<text x="32" y="786" font-size="11.5" font-weight="400" fill="#4a525c" text-anchor="start">not something you've stated</text>
+<rect x="248" y="86" width="935" height="800" rx="10" fill="#fbfcfd" stroke="#9aa3ad" stroke-width="1.25"/>
+<text x="262" y="106" font-size="13" font-weight="600" fill="#4a525c" text-anchor="start">Microsoft Entra tenant  ·  Tenant root group</text>
+<rect x="262" y="116" width="907" height="758" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="276" y="138" font-size="14" font-weight="700" fill="#1b1f24" text-anchor="start">Your intermediate root management group</text>
+<rect x="578" y="124" width="284" height="20" rx="10" fill="#e8f1fb" stroke="#0f4c8a" stroke-width="1"/>
+<text x="586" y="138" font-size="11.5" font-weight="600" fill="#0f4c8a" text-anchor="start">Recommended: Azure landing zone layout</text>
+<rect x="276" y="152" width="879" height="152" rx="10" fill="#f6f7f9" stroke="#5b6470" stroke-width="1.5"/>
+<text x="290" y="174" font-size="15" font-weight="700" fill="#1b1f24" text-anchor="start">Platform</text>
+<text x="360" y="174" font-size="13" font-weight="400" fill="#4a525c" text-anchor="start">management group, run by your platform team</text>
+<rect x="290" y="186" width="440" height="108" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="304" y="208" font-size="14" font-weight="600" fill="#1b1f24" text-anchor="start">Connectivity subscription</text>
+<text x="304" y="230" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Hub network  ·  firewall with an egress allow-list  ·  private DNS</text>
+<text x="304" y="250" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Private link to your corporate network, on an</text>
+<text x="304" y="268" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">address range that doesn't clash</text>
+<rect x="586" y="268" width="130" height="20" rx="10" fill="#fff4e0" stroke="#9a5b00" stroke-width="1"/>
+<text x="594" y="282" font-size="11.5" font-weight="600" fill="#9a5b00" text-anchor="start">You planned this</text>
+<rect x="744" y="186" width="200" height="108" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="758" y="208" font-size="14" font-weight="600" fill="#1b1f24" text-anchor="start">Management subscription</text>
+<text x="758" y="230" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Central logs and SIEM</text>
+<rect x="758" y="268" width="95" height="20" rx="10" fill="#e8f1fb" stroke="#0f4c8a" stroke-width="1"/>
+<text x="766" y="282" font-size="11.5" font-weight="600" fill="#0f4c8a" text-anchor="start">Recommended</text>
+<rect x="958" y="186" width="183" height="108" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="972" y="208" font-size="14" font-weight="600" fill="#1b1f24" text-anchor="start">Identity subscription</text>
+<text x="972" y="230" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Identity services</text>
+<rect x="972" y="268" width="95" height="20" rx="10" fill="#e8f1fb" stroke="#0f4c8a" stroke-width="1"/>
+<text x="980" y="282" font-size="11.5" font-weight="600" fill="#0f4c8a" text-anchor="start">Recommended</text>
+<path d="M215 232 C250 232, 262 262, 290 262" fill="none" stroke="#5b6470" stroke-width="1.75" marker-end="url(#m)"/>
+<text x="117" y="272" font-size="12" font-weight="400" fill="#4a525c" text-anchor="middle">private connection</text>
+<text x="117" y="288" font-size="12" font-weight="400" fill="#4a525c" text-anchor="middle">to the hub</text>
+<rect x="276" y="318" width="879" height="452" rx="10" fill="#f6f7f9" stroke="#5b6470" stroke-width="1.5"/>
+<text x="290" y="340" font-size="15" font-weight="700" fill="#1b1f24" text-anchor="start">Landing zones</text>
+<text x="400" y="340" font-size="13" font-weight="400" fill="#4a525c" text-anchor="start">management group</text>
+<rect x="290" y="352" width="660" height="408" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="304" y="374" font-size="15" font-weight="700" fill="#1b1f24" text-anchor="start">Corp</text>
+<text x="346" y="374" font-size="13" font-weight="400" fill="#4a525c" text-anchor="start">management group: internal only, nothing faces the internet</text>
+<rect x="304" y="386" width="632" height="196" rx="10" fill="#f3f8fe" stroke="#1f6fc5" stroke-width="2.5"/>
+<text x="318" y="408" font-size="15" font-weight="700" fill="#0f4c8a" text-anchor="start">AI gateway subscription  ·  production</text>
+<text x="318" y="427" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Its own spoke network, peered to the hub</text>
+<rect x="632" y="394" width="284" height="20" rx="10" fill="#e8f1fb" stroke="#0f4c8a" stroke-width="1"/>
+<text x="640" y="408" font-size="11.5" font-weight="600" fill="#0f4c8a" text-anchor="start">Recommended: this repository builds it</text>
+<rect x="318" y="456" width="186" height="58" rx="8" fill="#1f6fc5" stroke="#1f6fc5" stroke-width="1.5"/>
+<text x="411" y="480" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">Azure AI Gateway</text>
+<text x="411" y="499" font-size="12" font-weight="400" fill="#ffffff" text-anchor="middle">every call starts here</text>
+<rect x="530" y="456" width="180" height="58" rx="8" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="620" y="480" font-size="14" font-weight="600" fill="#1b1f24" text-anchor="middle">LiteLLM (route 2)</text>
+<text x="620" y="499" font-size="12" font-weight="400" fill="#4a525c" text-anchor="middle">session ID, tags, transcript</text>
+<rect x="736" y="456" width="186" height="58" rx="8" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="829" y="480" font-size="14" font-weight="600" fill="#1b1f24" text-anchor="middle">Microsoft Foundry</text>
+<text x="829" y="499" font-size="12" font-weight="400" fill="#4a525c" text-anchor="middle">keys off, private endpoint</text>
+<path d="M504 485H526" fill="none" stroke="#5b6470" stroke-width="1.75" marker-end="url(#m)"/>
+<path d="M710 485H732" fill="none" stroke="#5b6470" stroke-width="1.75" marker-end="url(#m)"/>
+<path d="M411 456 C411 436, 829 436, 829 452" fill="none" stroke="#5b6470" stroke-width="1.75" marker-end="url(#m)"/>
+<rect x="566" y="433" width="98" height="16" fill="#f3f8fe"/>
+<text x="615" y="446" font-size="12" font-weight="400" fill="#4a525c" text-anchor="middle">route 1: direct</text>
+<rect x="318" y="528" width="290" height="44" rx="8" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="332" y="547" font-size="12.5" font-weight="600" fill="#1b1f24" text-anchor="start">Log Analytics and Application Insights</text>
+<text x="332" y="564" font-size="12" font-weight="400" fill="#4a525c" text-anchor="start">prompts captured, kept 7 years</text>
+<rect x="622" y="528" width="300" height="44" rx="8" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="636" y="547" font-size="12.5" font-weight="600" fill="#1b1f24" text-anchor="start">Write-once archive</text>
+<text x="636" y="564" font-size="12" font-weight="400" fill="#4a525c" text-anchor="start">immutable copy of the gateway logs</text>
+<rect x="304" y="600" width="200" height="148" rx="10" fill="#ffffff" stroke="#1f6fc5" stroke-width="1.75"/>
+<text x="318" y="622" font-size="13.5" font-weight="700" fill="#0f4c8a" text-anchor="start">AI gateway subscription</text>
+<text x="318" y="640" font-size="13.5" font-weight="700" fill="#0f4c8a" text-anchor="start">non-production</text>
+<text x="318" y="662" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Same layout, smaller.</text>
+<text x="318" y="680" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Changes are tested here</text>
+<text x="318" y="697" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">before production.</text>
+<rect x="318" y="716" width="95" height="20" rx="10" fill="#e8f1fb" stroke="#0f4c8a" stroke-width="1"/>
+<text x="326" y="730" font-size="11.5" font-weight="600" fill="#0f4c8a" text-anchor="start">Recommended</text>
+<rect x="518" y="600" width="200" height="148" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="532" y="622" font-size="13.5" font-weight="700" fill="#1b1f24" text-anchor="start">Developer zone (CDE)</text>
+<text x="532" y="640" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">subscription, spoke network</text>
+<text x="532" y="662" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Developer hosts, coding</text>
+<text x="532" y="680" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">agents, CI runner</text>
+<rect x="532" y="716" width="165" height="20" rx="10" fill="#e6f4ea" stroke="#1e7b34" stroke-width="1"/>
+<text x="540" y="730" font-size="11.5" font-weight="600" fill="#1e7b34" text-anchor="start">Hosts: you have today</text>
+<rect x="732" y="600" width="204" height="148" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="746" y="622" font-size="13.5" font-weight="700" fill="#1b1f24" text-anchor="start">Application zone</text>
+<text x="746" y="640" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">subscription, spoke network</text>
+<text x="746" y="662" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Your apps. Their AI calls</text>
+<text x="746" y="680" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">also go through the gateway</text>
+<rect x="746" y="716" width="130" height="20" rx="10" fill="#fff4e0" stroke="#9a5b00" stroke-width="1"/>
+<text x="754" y="730" font-size="11.5" font-weight="600" fill="#9a5b00" text-anchor="start">You planned this</text>
+<path d="M618 600 V586" fill="none" stroke="#5b6470" stroke-width="1.75" marker-end="url(#m)"/>
+<text x="626" y="594" font-size="12" font-weight="400" fill="#4a525c" text-anchor="start">through the hub</text>
+<path d="M834 600 V586" fill="none" stroke="#5b6470" stroke-width="1.75" marker-end="url(#m)"/>
+<rect x="964" y="352" width="177" height="408" rx="10" fill="#ffffff" stroke="#5b6470" stroke-width="1.5"/>
+<text x="978" y="374" font-size="15" font-weight="700" fill="#1b1f24" text-anchor="start">Online</text>
+<text x="978" y="396" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">management group</text>
+<text x="978" y="428" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Nothing for AI here.</text>
+<text x="978" y="447" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">The gateway is not</text>
+<text x="978" y="466" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">internet-facing</text>
+<text x="978" y="485" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">(requirement row 35).</text>
+<rect x="978" y="510" width="95" height="20" rx="10" fill="#e8f1fb" stroke="#0f4c8a" stroke-width="1"/>
+<text x="986" y="524" font-size="11.5" font-weight="600" fill="#0f4c8a" text-anchor="start">Recommended</text>
+<rect x="276" y="784" width="420" height="76" rx="10" fill="#f6f7f9" stroke="#5b6470" stroke-width="1.5"/>
+<text x="290" y="806" font-size="15" font-weight="700" fill="#1b1f24" text-anchor="start">Sandbox</text>
+<text x="362" y="806" font-size="13" font-weight="400" fill="#4a525c" text-anchor="start">management group</text>
+<text x="290" y="828" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Labs and proofs of concept, kept apart from</text>
+<text x="290" y="846" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">production. Separate from your landing zones.</text>
+<rect x="710" y="784" width="445" height="76" rx="10" fill="#fff8ec" stroke="#c98a1a" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="724" y="806" font-size="14" font-weight="700" fill="#7a4a00" text-anchor="start">Today, for comparison</text>
+<text x="724" y="828" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">One shared subscription holds the CDE hosts, LiteLLM, Langfuse,</text>
+<text x="724" y="846" font-size="12.5" font-weight="400" fill="#4a525c" text-anchor="start">Foundry and logs, with no IT owner (your requirements, P0).</text>
+</svg>

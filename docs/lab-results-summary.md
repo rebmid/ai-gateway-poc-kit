@@ -21,6 +21,37 @@ Every call enters through Azure AI Gateway. After it, a call takes one of two ro
 - **Route 1, direct.** The gateway's monthly budget stops spend (403). The gateway's logs are the record.
 - **Route 2, through LiteLLM.** LiteLLM checks the developer's own LiteLLM key, stops spend with its own budget (422) and records the session ID, tags and full transcript.
 
+## Where it sits in your Azure estate
+
+![The AI gateway gets its own subscription and spoke network under the Corp management group. Every other zone reaches it privately through the hub.](images/azure-placement.png)
+
+What you've described: your corporate network sits on one side of a trust boundary. On the other side is one subscription
+for the innovation team, which today holds the developer hosts (CDEs), LiteLLM, Langfuse, Foundry and the logs. You plan
+to rebuild it for production with a corrected address range, a connection to the corporate network, and a separate zone
+for applications whose AI calls still go through the zone. Your requirements list the current shared subscription, which
+has no IT owner, as a P0 landing-zone gap. You haven't said which management groups you use, so the layout below is our
+recommendation, not something you've stated.
+
+- **Recommended: management groups.** Use the standard Azure landing zone layout: Platform, Landing zones (Corp and
+  Online) and Sandbox under your own intermediate root. Microsoft's guidance is to add no AI-specific management group,
+  and to place internal AI workloads under Corp. **Documented.**
+- **Recommended: the AI gateway's own subscription and spoke, under Corp.** The gateway, Foundry, the logs and the
+  write-once archive go in one subscription per environment (production and non-production), each with its own spoke
+  network peered to the hub. Microsoft's AI gateway landing zone guidance offers the gateway in the hub or in a
+  dedicated spoke, and recommends the spoke for large enterprises with strict network segmentation. **Documented.** This
+  repository builds that subscription's contents.
+- **Recommended: every other zone is a separate spoke that calls the gateway through the hub.** That covers the
+  developer zone (CDE hosts, coding agents, CI runner) and the application zone, so no zone has its own path to a model.
+  **Inferred**, from your requirement that all model use goes through one governed path.
+- **Online stays empty for AI.** The gateway isn't internet-facing (requirement row 35). **Inferred.**
+- **Not built here.** The hub, firewall, corporate connection and the Platform subscriptions are your platform team's
+  work, already planned for the production rebuild. This repository adds none of them.
+
+Sources: Microsoft Cloud Adoption Framework, [AI ready](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ai/ready)
+("Organizations generally don't need AI-specific management groups"; internal AI workloads "generally belong under the
+internal ("Corp") management group"); Azure AI Landing Zones, [AI gateway landing zone](https://azure.github.io/AI-Landing-Zones/ai-gateway-landing-zone/)
+(spoke placement "recommended ... for large enterprises with strict network segmentation requirements").
+
 ## What was built
 
 Everything sits in one subscription and one resource group, deployed with Bicep using Azure Verified Modules where

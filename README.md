@@ -9,6 +9,8 @@ developer or agent ──key──▶ Azure AI Gateway ──managed identity, p
                               └─ OpenTelemetry (prompts, responses, cost) ──▶ Application Insights / Log Analytics
 ```
 
+Where this sits in Acme's Azure estate (management groups, subscriptions and spokes): [the placement diagram](docs/lab-results-summary.md#where-it-sits-in-your-azure-estate). It is our recommendation, since Acme hasn't stated its management groups. This repository builds the AI gateway subscription's contents only, with no hub, firewall or other platform pieces.
+
 ## What it deploys
 
 | Area | Resources | Acme rows |
