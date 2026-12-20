@@ -44,9 +44,10 @@ Which part enforces the dollar budget depends on the route a call takes.
 | Route | What stops spend | Tested |
 |---|---|---|
 | Developer → gateway → Foundry (the aliases this kit deploys) | The gateway: one USD budget per developer per calendar month, 403 `LlmCostQuotaExceeded` when reached | Yes. Codex on `gpt-5.3-codex` was stopped at a USD 0.25 test limit ([evidence](docs/evidence-codex-budget.md)) |
-| Developer → gateway → LiteLLM → Foundry (if Acme keeps LiteLLM behind the gateway) | LiteLLM's own per-key budgets. The gateway records no cost for calls to a custom provider, so its budget never stops them | The gateway part, yes: 61 calls, none with a cost ([TC-22](docs/evidence-tc22.md)). LiteLLM's budget stop: not tested |
+| Developer → gateway → LiteLLM → Foundry (if Acme keeps LiteLLM behind the gateway) | LiteLLM's own per-key budgets, 422 `budget_exceeded` when reached. The gateway records no cost for calls to a custom provider, so its budget never stops them | Yes. A LiteLLM key with a USD 0.005 budget was refused with 422 after 5 calls (about USD 0.0055), and the gateway recorded 72 calls to LiteLLM, none with a cost ([TC-22](docs/evidence-tc22.md)) |
 
-- The call that crosses the limit still goes through. The calls after it are refused.
+- On both routes, the call that crosses the limit still goes through. The calls after it are refused.
+- The two stops look different to the developer: 403 from the gateway, 422 from LiteLLM.
 - Budgets reset at the start of each calendar month (UTC), not on a rolling 30 days.
 - On the LiteLLM route, LiteLLM still knows who the developer is: each developer sends their own LiteLLM key in
   `x-litellm-api-key` next to their gateway key, and LiteLLM's spend log recorded the developer, session ID and tags

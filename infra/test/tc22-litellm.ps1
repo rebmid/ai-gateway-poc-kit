@@ -246,7 +246,7 @@ function Get-Rows([string] $q) {
     $r = az rest --method post --url "https://api.loganalytics.io/v1/workspaces/$wsId/query" --resource 'https://api.loganalytics.io' --body "@$f" -o json 2>$null | ConvertFrom-Json
   } finally { Remove-Item -Path $f -ErrorAction SilentlyContinue }
   if (-not $r) { return @() }
-  $cols = $r.tables[0].columns.name
+  $cols = @($r.tables[0].columns.name)
   foreach ($row in $r.tables[0].rows) { $h = [ordered]@{}; for ($i = 0; $i -lt $cols.Count; $i++) { $h[$cols[$i]] = $row[$i] }; [pscustomobject]$h }
 }
 # Container console logs land in ContainerAppConsoleLogs_CL or ContainerAppConsoleLogs depending on the workspace;

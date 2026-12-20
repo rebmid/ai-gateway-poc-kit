@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 .DS_Store
 .blocked-terms
+
+# Batch test run state (markers and call results, no secrets)
+infra/test/.batch-run.json
