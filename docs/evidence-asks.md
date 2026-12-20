@@ -116,7 +116,7 @@ Run on 20 Dec 2026 05:24 UTC in `aigw-nonprod`.
 | Ask | What the gateway did | LiteLLM needed |
 |---|---|---|
 | Model-call hook, managed identity (TC-70c) | The gateway refused the model-call hook with managed identity too. See the deploy rows for its message. | Yes, last resort: a LiteLLM guardrail on route 2, until the gateway supports it |
-| Tool hook on the same stand-in, the control (TC-73) | Works: the stand-in decided both tool calls. | No |
+| Tool hook on the same stand-in, the control (TC-73) | Works, shown by behaviour: the ordinary tool call returned and the marked one was refused ("blocked by a policy before execution"), which only the stand-in's deny causes. Its log lines were not read back in this run. | No |
 
 **Deploying each part.** A refused part is a result: the message is the gateway's own.
 
@@ -133,9 +133,15 @@ Run on 20 Dec 2026 05:24 UTC in `aigw-nonprod`.
 | TC-70c | deploy the hook on the model, managed identity | accepted | refused: DeploymentFailed, ValidationError: One or more fields contain incorrect values: / API-key Agent Hooks authorization is supported only on ToolServers. |
 | TC-73 | tool hook control: ordinary tool call | result returned, the stand-in sees it | 200 result returned |
 | TC-73 | tool hook control: call the stand-in denies | refused | 200 isError: Tool call blocked by a policy before execution |
-| TC-73 control | what the stand-in saw for the ordinary call | pre and post points | nothing |
-| TC-73 control | what the stand-in saw for the denied call | pre point, deny | nothing |
+| TC-73 control | what the stand-in saw for the ordinary call | pre and post points | not in the log lines read back |
+| TC-73 control | what the stand-in saw for the denied call | pre point, deny | not in the log lines read back |
 | TC-70 | stand-in log lines read back for this run | some | 0 |
+
+The TC-73 summary and the two "what the stand-in saw" rows were reworded by hand after the run so they agree; the
+results are unchanged. No log lines came back, most likely because the log reader needs the Azure CLI containerapp
+extension; it now installs it. The TC-70c refusal came from the test template, not the gateway: it built the
+managed-identity hook by merging onto the secret-header hook, and the merge kept both sign-ins, so the gateway saw
+the secret header and refused it. The template is fixed; TC-70c needs one more run.
 <!-- asks-hook:end -->
 
 ## LiteLLM fallbacks (L70, L71)

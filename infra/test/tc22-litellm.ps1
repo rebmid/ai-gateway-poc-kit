@@ -37,7 +37,8 @@
                                               with an empty database), run L70 and L71, write the results (about
                                               15 minutes, a few US cents). Needs the stand-in from
                                               ./infra/test/asks-tests.ps1 -Only hook, run first: that run gives the
-                                              stand-in a new secret, which this run reads. No budget override.
+                                              stand-in a new secret, which this run reads. Keeps stored prompts on,
+                                              as -StoreTest does. No budget override.
     ./infra/test/tc22-litellm.ps1 -Collect    no redeploy: run A and B again on what is deployed, read the logs,
                                               record C from the gateway's logs, write the results (about 10 minutes)
     ./infra/test/tc22-litellm.ps1 -Cleanup    remove every test piece and the test budget override
@@ -161,7 +162,8 @@ if ($AsksTest) {
     budgetLitellmKey = @{ value = $budgetLitellmKey }
     postgresPassword = @{ value = (New-Secret 32) }
     gatewayBackendSecret = @{ value = (New-Secret 40) }
-    storePromptsInSpendLogs = @{ value = [bool]$StoreTest }
+    # -AsksTest keeps the stored prompts and answers on (what -StoreTest proved, rows 22, 23 and 25).
+    storePromptsInSpendLogs = @{ value = [bool]($StoreTest -or $AsksTest) }
     asksFallbacks = @{ value = [bool]$AsksTest }
     hookBaseUrl = @{ value = $hookBase }
     hookKey = @{ value = $hookSecret }
@@ -175,7 +177,7 @@ try {
     if ($StoreTest) {
       Write-Host "`nNothing was changed. The run turns on LiteLLM's stored prompts and answers (STORE_PROMPTS_IN_SPEND_LOGS) in ca-tc22-litellm only. It adds no budget override."
     } elseif ($AsksTest) {
-      Write-Host "`nNothing was changed. The run restarts ca-tc22-litellm with an empty database, with a guardrail that sends every prompt and answer through it to the stand-in $hookApp, and adds the step-down group (USD $StepBudgetUsd budget on gpt-5-mini, then gpt-5.4-nano) and the gateway alias $stepAlias. It adds no budget override."
+      Write-Host "`nNothing was changed. The run restarts ca-tc22-litellm with an empty database, with a guardrail that sends every prompt and answer through it to the stand-in $hookApp, and adds the step-down group (USD $StepBudgetUsd budget on gpt-5-mini, then gpt-5.4-nano) and the gateway alias $stepAlias. Stored prompts and answers stay on, as -StoreTest left them. It adds no budget override."
     } else {
       Write-Host "`nNothing was changed. The run also adds a USD $TestBudgetUsd budget override for the '$testKeyName' key on the gateway-scope costLimit."
     }

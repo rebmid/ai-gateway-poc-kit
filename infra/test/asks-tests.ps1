@@ -309,6 +309,8 @@ Start-Sleep -Seconds 60
 
 # ---- Stand-in log lines ----
 function Get-HookLines {
+  # az containerapp logs needs the containerapp extension; without it the call fails quietly and returns nothing.
+  az extension add -n containerapp --upgrade --only-show-errors --yes 2>$null | Out-Null
   $lines = @(az containerapp logs show -n $hookApp -g $rg --container hook --type console --tail 500 --format text 2>$null)
   $wsId = Invoke-Az monitor log-analytics workspace show -g $rg -n $wsName --query customerId -o tsv
   $q = "union isfuzzy=true ContainerAppConsoleLogs_CL, ContainerAppConsoleLogs | where TimeGenerated > ago(6h) | extend Line = coalesce(tostring(column_ifexists('Log_s', '')), tostring(column_ifexists('Log', ''))) | where Line has 'aghook ' | project Line"
@@ -391,8 +393,8 @@ foreach ($hc in $hookCalls) {
   $l2 = @($hookLines | Where-Object { $_.runs -contains $hc.N2 })
   $p1 = (@($l1 | ForEach-Object { $_.point }) | Select-Object -Unique) -join ', '
   $p2 = (@($l2 | ForEach-Object { "$($_.point) $($_.decision)" }) | Select-Object -Unique) -join ', '
-  Add-Row $hc.Id 'what the stand-in saw for the ordinary call' 'pre and post points' $(if ($l1) { "$($l1.Count) calls: $p1" } else { 'nothing' })
-  Add-Row $hc.Id 'what the stand-in saw for the denied call' 'pre point, deny' $(if ($l2) { "$($l2.Count) calls: $p2" } else { 'nothing' })
+  Add-Row $hc.Id 'what the stand-in saw for the ordinary call' 'pre and post points' $(if ($l1) { "$($l1.Count) calls: $p1" } else { 'not in the log lines read back' })
+  Add-Row $hc.Id 'what the stand-in saw for the denied call' 'pre point, deny' $(if ($l2) { "$($l2.Count) calls: $p2" } else { 'not in the log lines read back' })
   if ($hc.Id -like 'TC-70*' -and $l1 -and -not $hookShape) { $hookShape = "fields the gateway sends on a model call: $((@($l1)[0].keys) -join ', ')" }
 }
 Add-Row 'TC-70' 'stand-in log lines read back for this run' 'some' "$($hookLines.Count)"
@@ -406,7 +408,9 @@ $verdict['hookDeployed'] = $deploy['hook-alias'].Ok -or $deploy['hook-model'].Ok
 $ctl = $hookCalls | Where-Object Id -eq 'TC-73 control' | Select-Object -First 1
 # Only the stand-in knows the block marker, so "ordinary call answered, marked call refused" shows it decided, even if
 # its log lines can't be read back.
-$verdict['hookControl'] = [bool]($ctl -and (@($hookLines | Where-Object { $_.runs -contains $ctl.N1 }).Count -gt 0 -or ($ctl.OkPassed -and $ctl.DeniedRefused)))
+$verdict['hookControlSeen'] = [bool]($ctl -and @($hookLines | Where-Object { $_.runs -contains $ctl.N1 }).Count -gt 0)
+$verdict['hookControl'] = [bool]($ctl -and ($verdict['hookControlSeen'] -or ($ctl.OkPassed -and $ctl.DeniedRefused)))
+$controlText = if ($verdict['hookControlSeen']) { 'Works: the stand-in saw both tool calls and decided them.' } else { 'Works, shown by behaviour: the ordinary tool call returned and the marked one was refused ("blocked by a policy before execution"), which only the stand-in''s deny causes. Its log lines were not read back in this run.' }
 
 if ($Only -eq 'all') {
 # ---- TC-71: cheaper model when the budget runs out ----
@@ -608,10 +612,10 @@ function Get-Verdict([bool] $ok, [string] $yes, [string] $no, [string] $by = 'on
 $verdict['hookMi'] = $deploy['hook-model-mi'].Ok
 $summary = if ($Only -eq 'hook') { @(
   ,@('Model-call hook, managed identity (TC-70c)', $(if ($verdict['hook']) { 'Proven on the gateway: the stand-in saw the model call and its deny stopped the call.' } elseif ($verdict['hookMi']) { 'The gateway accepted the hook but did not call it on model calls, or did not enforce its deny. See the rows.' } else { 'The gateway refused the model-call hook with managed identity too. See the deploy rows for its message.' }), $(if ($verdict['hook']) { 'No' } else { 'Yes, last resort: a LiteLLM guardrail on route 2, until the gateway supports it' }))
-  ,@('Tool hook on the same stand-in, the control (TC-73)', $(if ($verdict['hookControl']) { 'Works: the stand-in decided both tool calls.' } else { 'Did not reach the stand-in either: see the rows.' }), 'No')
+  ,@('Tool hook on the same stand-in, the control (TC-73)', $(if ($verdict['hookControl']) { $controlText } else { 'Did not reach the stand-in either: see the rows.' }), 'No')
 ) } else { @(
   ,@('Model-call hook for the prompt monitoring tool (TC-70)', $(if ($verdict['hook']) { 'Proven on the gateway: the stand-in saw the model call and its deny stopped the call.' } elseif ($verdict['hookDeployed']) { 'The gateway accepted the hook but did not call it on model calls, or did not enforce its deny. See the rows.' } else { 'The gateway refused the model-call hook. See the deploy rows for its message.' }), $(if ($verdict['hook']) { 'No' } else { 'Yes, last resort: a LiteLLM guardrail on route 2, until the gateway supports it' }))
-  ,@('Tool hook on the same stand-in, the control (TC-73)', $(if ($verdict['hookControl']) { 'Works: the stand-in and the network path are fine.' } else { 'Did not reach the stand-in either: the result for TC-70 may be the network path, not the gateway. See the rows.' }), 'No')
+  ,@('Tool hook on the same stand-in, the control (TC-73)', $(if ($verdict['hookControl']) { "$controlText The stand-in and the network path are fine." } else { 'Did not reach the stand-in either: the result for TC-70 may be the network path, not the gateway. See the rows.' }), 'No')
   ,@('Cheaper model when a budget runs out (TC-71)', $(if ($verdict['step']) { "Proven on the gateway: the alias moved to the cheaper model with no 403.$(if ($verdict['stepSideEffect']) { ' But the rule took the expensive model out for every caller for 5 minutes, not just the one whose budget was spent.' })" } else { 'Not automatic on the gateway: the caller gets the 403. The documented way (lab 25) is a budget on the expensive alias and the developer switches to the cheaper alias.' }), $(if ($verdict['step']) { 'No' } else { 'Only if the manual switch is not acceptable: LiteLLM deployment budgets on route 2' }))
   ,@('Cost per product (TC-72)', (Get-Verdict ([bool]$verdict['products']) 'One key per product; spend per product from the gateway logs.' 'Not proven yet. See the rows.'), 'No')
   ,@('MCP tool blocking (TC-73)', (Get-Verdict ([bool]$verdict['tools']) 'Allow and block lists hide and refuse tools.' 'Not proven yet. See the rows.'), 'No')

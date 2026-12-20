@@ -199,21 +199,25 @@ module hookApp 'br/public:avm/res/app/container-app:0.23.1' = if (part == 'base'
 }
 
 // ---- TC-70: the model-call hook ----
-// Same shape as lab 30's tool hook, with the model-call points. The gateway authenticates with a secret header
-// instead of lab 30's managed identity, so no Entra app registration is needed.
-var modelHookPolicy = {
-  id: 'tcf-model-hook'
+// Same shape as lab 30's tool hook, with the model-call points. TC-70a and 70b authenticate with a secret header
+// instead of lab 30's managed identity, so no Entra app registration is needed. TC-70c uses the managed identity.
+// The base has no authentication: union() merges nested objects, so adding one to a policy that already had the
+// secret header sent both (the TC-70c run on 20 Dec was refused for the secret header that way).
+var modelHookBase = {
   type: 'agentHooks'
   scope: 'resource'
   mode: 'failClosed'
   endpoint: { url: hookUrl }
-  authentication: { headers: [ { name: 'x-hook-key', value: hookKey } ] }
   headers: [ { name: 'x-hook-policy', value: 'tcf-model' } ]
   hooks: {
     preModelCall: {}
     postModelCall: {}
   }
 }
+var modelHookPolicy = union(modelHookBase, {
+  id: 'tcf-model-hook'
+  authentication: { headers: [ { name: 'x-hook-key', value: hookKey } ] }
+})
 
 resource hookAlias 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = if (part == 'hook-alias') {
   parent: workspace
@@ -266,7 +270,7 @@ resource hookedModelMi 'Microsoft.ApiManagement/aigateways/workspaces/modelProvi
       modelVersion: cheapModelVersion
     }
     policies: [
-      union(modelHookPolicy, {
+      union(modelHookBase, {
         id: 'tcf-model-hook-mi'
         authentication: { managedIdentity: { resource: hookAudience } }
       })
