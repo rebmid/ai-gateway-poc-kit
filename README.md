@@ -22,6 +22,7 @@ developer or agent ──key──▶ Azure AI Gateway ──managed identity, p
 | Cost | Resource group budget (50/80/100%), tags inherited from the resource group, a report of untagged resources, alerts on daily spend and on blocked calls | section 5.2 |
 
 What it does not cover yet, and why, is in [docs/requirements-coverage.md](docs/requirements-coverage.md).
+The lab results, written for the customer team, are in [docs/lab-results-summary.md](docs/lab-results-summary.md).
 
 ## Why LiteLLM can stay behind the gateway
 
