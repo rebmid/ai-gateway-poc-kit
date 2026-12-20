@@ -150,7 +150,8 @@ litellm_settings:
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/DATABASE_URL
-  # The developer's LiteLLM key arrives in this header. The gateway removes the developer's Authorization header.
+  # The developer's LiteLLM key arrives in this header as "Bearer sk-...". The gateway removes the developer's
+  # Authorization header.
   litellm_key_header_name: x-litellm-api-key
 '''
 

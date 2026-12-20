@@ -135,22 +135,41 @@ $url = "$($o.gatewayUrl.value)/chat/completions"
 $session = "tc22-$(Get-Date -Format 'yyyyMMddHHmmss')"
 $tags = @{ 'x-session-id' = $session; 'x-client-engagement' = 'tailspin'; 'x-purpose' = 'build'; 'x-tool' = 'codex' }
 
+# A call that times out or can't connect comes back as status 0 instead of stopping the script.
 function Send-Call([hashtable] $headers, [string] $prompt = 'Say hello in five words.', [int] $maxTokens = 400) {
   $body = @{ model = $alias; messages = @(@{ role = 'user'; content = $prompt }); max_completion_tokens = $maxTokens } | ConvertTo-Json -Depth 5
-  $r = Invoke-WebRequest -Method Post -Uri $url -Headers $headers -ContentType 'application/json' -Body $body -SkipHttpErrorCheck -TimeoutSec 120
+  try {
+    $r = Invoke-WebRequest -Method Post -Uri $url -Headers $headers -ContentType 'application/json' -Body $body -SkipHttpErrorCheck -TimeoutSec 120
+  } catch {
+    $why = if ($_.Exception.Message -match 'Timeout|canceled') { 'timeout after 120 s' } else { 'no response' }
+    return [pscustomobject]@{ Status = 0; Detail = $why }
+  }
   $text = "$($r.Content)"
   # Keep only the error code or message, never echo headers.
   $code = if ($text -match '"code"\s*:\s*"([^"]+)"') { $Matches[1] } elseif ($text -match '"message"\s*:\s*"([^"]{0,120})') { $Matches[1] } else { '' }
   [pscustomobject]@{ Status = [int]$r.StatusCode; Detail = $code }
 }
-$valid = @{ Authorization = "Bearer $gwKey"; 'x-litellm-api-key' = $devLitellmKey } + $tags
+# LiteLLM reads x-litellm-api-key like an Authorization header: the value must be "Bearer <key>".
+# On a timeout, show whether LiteLLM's containers are restarting (a restart drops calls in flight).
+function Show-Replicas {
+  $revs = az rest --method get --url "https://management.azure.com$($t.appId.value)/revisions?api-version=2024-03-01" -o json 2>$null | ConvertFrom-Json
+  foreach ($rev in @($revs.value | Where-Object { $_.properties.active })) {
+    $reps = az rest --method get --url "https://management.azure.com$($rev.id)/replicas?api-version=2024-03-01" -o json 2>$null | ConvertFrom-Json
+    foreach ($rep in @($reps.value)) {
+      $c = ($rep.properties.containers | ForEach-Object { "$($_.name): ready=$($_.ready) restarts=$($_.restartCount)" }) -join ', '
+      Write-Host "    $($rev.name) $($rep.properties.runningState) | $c"
+    }
+  }
+}
+$valid = @{ Authorization = "Bearer $gwKey"; 'x-litellm-api-key' = "Bearer $devLitellmKey" } + $tags
 
 Write-Host 'Waiting for LiteLLM to answer through the gateway (first start takes a few minutes)'
 $ready = $null
 for ($i = 1; $i -le 60; $i++) {
   $ready = Send-Call $valid
   if ($ready.Status -eq 200) { break }
-  Write-Host "  attempt $i -> $($ready.Status) $($ready.Detail)"
+  Write-Host "  attempt $i -> $(if ($ready.Status) { $ready.Status } else { 'no answer' }) $($ready.Detail)"
+  if ($ready.Status -eq 0) { Show-Replicas }
   Start-Sleep -Seconds 20
 }
 if ($ready.Status -ne 200) { throw "LiteLLM never answered 200 through the gateway (last: $($ready.Status) $($ready.Detail)). Check the ca-tc22-litellm container logs." }
@@ -162,13 +181,14 @@ function Add-Result($id, $case, $expected, $call) {
 Add-Result 'A1' 'Gateway key + valid LiteLLM key + session and tags' '200' $ready
 Add-Result 'A2' 'Same, second call in the session' '200' (Send-Call $valid)
 Add-Result 'B1' 'Gateway key, no LiteLLM key' '401 from LiteLLM' (Send-Call (@{ Authorization = "Bearer $gwKey" } + $tags))
-Add-Result 'B2' 'Gateway key + made-up LiteLLM key' '401 from LiteLLM' (Send-Call (@{ Authorization = "Bearer $gwKey"; 'x-litellm-api-key' = "sk-$(New-Secret 40)" } + $tags))
-Add-Result 'B3' 'Valid LiteLLM key, no gateway key' '401 from the gateway' (Send-Call (@{ 'x-litellm-api-key' = $devLitellmKey } + $tags))
+Add-Result 'B2' 'Gateway key + made-up LiteLLM key' '401 from LiteLLM' (Send-Call (@{ Authorization = "Bearer $gwKey"; 'x-litellm-api-key' = "Bearer sk-$(New-Secret 40)" } + $tags))
+Add-Result 'B3' 'Valid LiteLLM key, no gateway key' '401 from the gateway' (Send-Call (@{ 'x-litellm-api-key' = "Bearer $devLitellmKey" } + $tags))
 
 Write-Host "Spending the USD $TestBudgetUsd test budget"
 $stop = $null; $n = 0
 for ($n = 1; $n -le $MaxBudgetCalls; $n++) {
   $c = Send-Call $valid 'Write about 300 words on why unit tests matter.' 1500
+  if ($c.Status -eq 0) { continue }   # timeout: try again, it isn't the budget
   if ($c.Status -ne 200) { $stop = $c; break }
 }
 if ($stop) { Add-Result 'C1' "Keep calling until the budget stops the key (stopped after $($n - 1) successful calls)" '403 LlmCostQuotaExceeded' $stop }

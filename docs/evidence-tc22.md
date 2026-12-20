@@ -16,7 +16,7 @@ Keep Acme's design: the gateway at the edge, LiteLLM behind it. Each developer s
 | Header | Checked by | Gives |
 |---|---|---|
 | `Authorization: Bearer <gateway key>` | The gateway | Gateway budget, token limit, gateway logs |
-| `x-litellm-api-key: <the developer's LiteLLM key>` | LiteLLM (`litellm_key_header_name`) | Who the developer is in LiteLLM's spend log |
+| `x-litellm-api-key: Bearer <the developer's LiteLLM key>` | LiteLLM (`litellm_key_header_name`) | Who the developer is in LiteLLM's spend log |
 | `x-session-id`, `x-client-engagement`, `x-purpose`, `x-tool` | LiteLLM (`extra_spend_tag_headers`) | Session and tags on each spend row |
 
 ```
