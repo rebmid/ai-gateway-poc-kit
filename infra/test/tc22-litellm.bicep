@@ -60,6 +60,9 @@ param litellmTestBudgetUsd string = '0.005'
 @secure()
 param postgresPassword string
 
+@description('Changes on every deployment. Container Apps makes a new revision only when the template changes, not when only secrets change, so without this a re-run keeps the old replica and its database, and the ops sidecar never registers the new LiteLLM keys (401 token_not_found_in_db).')
+param deployRunId string = utcNow()
+
 @description('Store each call\'s request and answer in LiteLLM\'s spend log (LiteLLM setting store_prompts_in_spend_logs). Off unless the run script\'s -StoreTest asks for it.')
 param storePromptsInSpendLogs bool = false
 
@@ -333,6 +336,8 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
           { name: 'BUDGET_USD', value: litellmTestBudgetUsd }
           { name: 'POSTGRES_PASSWORD', secretRef: 'postgres-password' }
           { name: 'STORE_PROMPTS_IN_SPEND_LOGS', value: storePromptsInSpendLogs ? 'true' : 'false' }
+          // Forces a new revision on every run, so the replica restarts with the new keys (see deployRunId).
+          { name: 'DEPLOY_RUN_ID', value: deployRunId }
         ]
       }
     ]
