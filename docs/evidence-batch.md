@@ -228,7 +228,128 @@ Only what the first run left open: the embeddings cause and fix, the answer fiel
 blocked-call alert, and retention after `set-evidence-retention.ps1`.
 
 <!-- rerun:start -->
-Not run yet.
+Re-run `tcb-20261219183115` started 20 Dec 2026 02:31 UTC in `aigw-nonprod`. Results written 20 Dec 2026 02:37 UTC. Test keys `tcb-dev-a` (team platform) and `tcb-dev-b` (team delivery); `tcb-dev-a` had a USD 0.02 test budget during the run.
+
+### TC-05: embeddings (row 4)
+
+| Alias | Key | Status | Detail |
+|---|---|---|---|
+| text-embedding-3-large | tcb-dev-b | 500 | The managed input content-safety service is not configured correctly on this gateway. |
+| text-embedding-3-small | tcb-dev-b | 500 | The managed input content-safety service is not configured correctly on this gateway. |
+| text-embedding-ada-002 | tcb-dev-b | 500 | The managed input content-safety service is not configured correctly on this gateway. |
+| tcb-embed-nocs (test alias: text-embedding-3-small, token limit only) | tcb-dev-b | 200 | 1536 dimensions |
+| text-embedding-3-large, after content safety was taken off | tcb-dev-b | 200 | 3072 dimensions |
+| text-embedding-3-small, after content safety was taken off | tcb-dev-b | 200 | 1536 dimensions |
+| text-embedding-ada-002, after content safety was taken off | tcb-dev-b | 200 | 1536 dimensions |
+| text-embedding-3-small with tcb-dev-a while its budget is spent | tcb-dev-a | 403 | LLM cost quota is exceeded. Try again in 11 days, 21 hours, 25 minutes, and 51 seconds. |
+
+Cause: Confirmed: with content safety the embedding aliases answered 500, and the same model without it answered 200. Content safety was then taken off the three embedding aliases, as infra/modules/gateway.bicep now defines them.
+
+Gateway log rows for the embedding aliases:
+
+| Key | Model | Calls | Calls with a cost | USD | Statuses |
+|---|---|---|---|---|---|
+| tcb-dev-a | text-embedding-3-small | 1 | 0 | 0 | 403 |
+| tcb-dev-b | tcb-embed-nocs | 1 | 1 | 0 | 200 |
+| tcb-dev-b | text-embedding-3-large | 2 | 1 | 1E-06 | 200 500 |
+| tcb-dev-b | text-embedding-3-small | 2 | 1 | 0 | 200 500 |
+| tcb-dev-b | text-embedding-ada-002 | 2 | 1 | 1E-06 | 200 500 |
+
+### TC-13: spend per key, team and model (rows 15, 26)
+
+The RUNBOOK step 8 query, limited to this run and the two test keys, compared with every call the script made with each key, including the calls that waited for the key to work. The gateway logs the alias the caller sent, so failover calls count under `tcb-failover`, not under the model that answered. Key ID in the log ends with the key name: `tcb-dev-b`.
+
+| Team | Key | Model | Calls made | Calls in the query | USD | Match |
+|---|---|---|---|---|---|---|
+| platform | tcb-dev-a | gpt-5-mini | 2 | 2 | 0.001354 | yes |
+| platform | tcb-dev-a | text-embedding-3-small | 1 | 1 | 0 | yes |
+| delivery | tcb-dev-b | gpt-5-mini | 5 | 5 | 0.000523 | yes |
+| delivery | tcb-dev-b | tcb-embed-nocs | 1 | 1 | 0 | yes |
+| delivery | tcb-dev-b | tcb-failover | 12 | 13 | 0.000129 | no |
+| delivery | tcb-dev-b | tcb-tiny-only | 10 | 10 | 7E-05 | yes |
+| delivery | tcb-dev-b | text-embedding-3-large | 2 | 2 | 1E-06 | yes |
+| delivery | tcb-dev-b | text-embedding-3-small | 2 | 2 | 0 | yes |
+| delivery | tcb-dev-b | text-embedding-ada-002 | 2 | 2 | 1E-06 | yes |
+
+### TC-23 and TC-41: prompt and response bodies, and how soon they can be queried (rows 22, 24)
+
+Each call carried a unique word in its prompt. The logs were searched for it in `OTelLogs` and `OTelSpans`. "Response captured" means a run of words from the answer was found in the same rows. "Answer fields" lists the row's attributes whose name has output or completion in it, with their length, so an empty or missing answer shows. Delay is from sending the call to the row being ingested (`ingestion_time()`).
+
+| Call | Status | Rows found | Prompt captured (field, length) | Response captured | Answer fields | Delay (s) |
+|---|---|---|---|---|---|---|
+| chat, not streamed, Acme headers + traceparent | 200 | 1 in OTelLogs | Attributes.gen_ai.input.messages (264 chars) | yes | gen_ai.output.messages (1839 chars) | 11 |
+| chat, streamed, Acme headers + traceparent | 200 | 1 in OTelLogs | Attributes.gen_ai.input.messages (283 chars) | no | none | 9 |
+| responses, not streamed, Acme headers + traceparent | 200 | 1 in OTelLogs | Attributes.gen_ai.input.messages (210 chars) | yes | gen_ai.output.messages (6058 chars) | 8 |
+| responses, streamed, Acme headers + traceparent | 200 | 1 in OTelLogs | Attributes.gen_ai.input.messages (229 chars) | no | none | 7 |
+
+TC-41: delay from call to ingested row, over 4 calls: shortest 7 s, median 9 s, longest 11 s.
+
+### TC-25: Acme's header names, traceparent and streaming (rows 23, 25)
+
+Sent on every call: `x-litellm-session-id` (a unique session value), `x-litellm-tags` (`engagement:<unique value>,purpose:build,tool:codex`) and, on the gateway route, a W3C `traceparent` with a unique trace ID. The tag format is a guess: Acme's document names the header but not its values.
+
+| Call | Status | Stream events | Stream finished | Detail |
+|---|---|---|---|---|
+| chat, not streamed, Acme headers + traceparent | 200 |  |  |  |
+| chat, streamed, Acme headers + traceparent | 200 | 42 | True |  |
+| responses, not streamed, Acme headers + traceparent | 200 |  |  |  |
+| responses, streamed, Acme headers + traceparent | 200 | 35 | True |  |
+
+Gateway route: where the values turned up, searching every table in the workspace (`OTelSpans` had 304 rows in this window):
+
+| Value | Found in |
+|---|---|
+| session value from x-litellm-session-id | not found in any table |
+| engagement value from x-litellm-tags | not found in any table |
+| trace ID from traceparent, call 1 | not found in any table |
+| trace ID from traceparent, call 2 | not found in any table |
+| trace ID from traceparent, call 3 | not found in any table |
+| trace ID from traceparent, call 4 | not found in any table |
+
+### TC-26: failover to a backup deployment (row 33)
+
+`tcb-tiny-only` has only `gpt-5-mini-tiny` (capacity 1). `tcb-failover` has `gpt-5-mini-tiny` at priority 0 and `gpt-5.4-nano` at priority 1, with one rule: on 429 move to the next backend and keep the throttled one out for 30 seconds. The backup is a different model, so `x-ms-served-model` shows which one answered. One call a second; a 65-second pause between the two sets.
+
+| Call | Status | Served by (x-ms-served-model) | Detail | Time (ms) |
+|---|---|---|---|---|
+| tiny deployment alone, call 1 | 200 | gpt-5-mini-2025-08-07 |  | 1162 |
+| tiny deployment alone, call 2 | 200 | gpt-5-mini-2025-08-07 |  | 1343 |
+| tiny deployment alone, call 3 | 429 | - | rate_limit_exceeded Your requests to gpt-5-mini for gpt-5-mini-tiny in eastus2 have exceeded request rate limit. | 373 |
+| tiny deployment alone, call 4 | 429 | - | rate_limit_exceeded Your requests to gpt-5-mini for gpt-5-mini-tiny in eastus2 have exceeded request rate limit. | 403 |
+| tiny deployment alone, call 5 | 429 | - | rate_limit_exceeded Your requests to gpt-5-mini for gpt-5-mini-tiny in eastus2 have exceeded request rate limit. | 466 |
+| tiny deployment alone, call 6 | 503 | - |  | 299 |
+| tiny deployment alone, call 7 | 503 | - |  | 312 |
+| tiny deployment alone, call 8 | 503 | - |  | 299 |
+| tiny deployment alone, call 9 | 503 | - |  | 312 |
+| tiny deployment alone, call 10 | 503 | - |  | 303 |
+| failover alias, call 1 | 200 | gpt-5-mini-2025-08-07 |  | 825 |
+| failover alias, call 2 | 200 | gpt-5.4-nano-2026-03-17 |  | 1047 |
+| failover alias, call 3 | 200 | gpt-5.4-nano-2026-03-17 |  | 1123 |
+| failover alias, call 4 | 200 | gpt-5.4-nano-2026-03-17 |  | 701 |
+| failover alias, call 5 | 200 | gpt-5.4-nano-2026-03-17 |  | 1134 |
+| failover alias, call 6 | 200 | gpt-5.4-nano-2026-03-17 |  | 806 |
+| failover alias, call 7 | 200 | gpt-5.4-nano-2026-03-17 |  | 1057 |
+| failover alias, call 8 | 200 | gpt-5.4-nano-2026-03-17 |  | 760 |
+| failover alias, call 9 | 200 | gpt-5.4-nano-2026-03-17 |  | 979 |
+| failover alias, call 10 | 200 | gpt-5.4-nano-2026-03-17 |  | 665 |
+| failover alias, call 11 | 200 | gpt-5.4-nano-2026-03-17 |  | 843 |
+| failover alias, call 12 | 200 | gpt-5.4-nano-2026-03-17 |  | 901 |
+
+Tiny deployment alone: 3 of 10 calls answered 429. Failover alias: 12 of 12 answered 200; 1 served by the tiny `gpt-5-mini` deployment, 11 by the `gpt-5.4-nano` backup.
+
+### TC-60 and TC-14: retention, archive, tags, budget and alert (section 5)
+
+| Check | Result |
+|---|---|
+| OTelLogs retention | interactive 90 days, total 2556 days |
+| OTelSpans retention | interactive 90 days, total 2556 days |
+| Evidence archive (storage) | immutable storage with versioning: True; policy Unlocked, 2555 days |
+| Log Analytics data exports to the archive | 0 |
+| Resources missing owner, costCenter or workload tag | 2: microsoft.alertsmanagement/smartDetectorAlertRules (1), microsoft.insights/actiongroups (1) |
+| Resource group budget | amount 100.0, spend so far 0 USD, reset Monthly |
+| gateway-cost-blocked alert after this run's first 403 | fired at 02:35 UTC, 1 minutes after this run's first 403 at 02:34 UTC |
+| All alerts from that rule in the last day (start, UTC) | 20 Dec 01:25 (Resolved); 20 Dec 01:55 (Resolved); 20 Dec 02:35 (Fired) |
+
 <!-- rerun:end -->
 
 ## Limits
