@@ -197,7 +197,7 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
       { name: 'dev-litellm-key', value: developerLitellmKey }
       { name: 'postgres-password', value: postgresPassword }
       { name: 'database-url', value: 'postgresql://litellm:${postgresPassword}@localhost:5432/litellm' }
-      { name: 'litellm-config', value: replace(litellmConfig, 'FOUNDRY_ENDPOINT', foundryEndpoint) }
+      { name: 'litellm-config', value: replace(replace(litellmConfig, '\r', ''), 'FOUNDRY_ENDPOINT', foundryEndpoint) }
     ]
     volumes: [
       {
@@ -234,7 +234,8 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
         name: 'ops'
         image: postgresImage
         command: [ '/bin/sh' ]
-        args: [ '-c', opsScript ]
+        // Strip carriage returns: a Windows checkout turns this file's line endings into CRLF, and sh rejects them.
+        args: [ '-c', replace(opsScript, '\r', '') ]
         resources: { cpu: json('0.25'), memory: '0.5Gi' }
         env: [
           { name: 'LITELLM_MASTER_KEY', secretRef: 'litellm-master-key' }
