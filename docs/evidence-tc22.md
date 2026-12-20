@@ -57,29 +57,35 @@ which Acme already runs today. The gateway's token limit still applies.
 gateway's logs, and rewrites this section. It doesn't redeploy or re-run the budget loop.
 
 <!-- results:start -->
-Collected with -Collect (A and B re-run on the deployed test, no redeploy) on 20 Dec 2026 00:58 UTC in `aigw-nonprod`. Session `tc22-20261219165646`. Test budget USD 0.02 on `tc22-test`.
+Run with -LiteLLMBudget (A, B and C2; C1 not re-run) on 20 Dec 2026 01:32 UTC in `aigw-nonprod`. Session `tc22-20261219173032`. Test budget USD 0.02 on `tc22-test`.
 
 | Id | Case | Expected | Got |
 |---|---|---|---|
 | A1 | Gateway key + valid LiteLLM key + session and tags | 200 | 200  |
 | A2 | Same, second call in the session | 200 | 200  |
-| B1 | Gateway key, no LiteLLM key | 401 from LiteLLM | 401 401 |
-| B2 | Gateway key + made-up LiteLLM key | 401 from LiteLLM | 401 401 |
+| B1 | Gateway key, no LiteLLM key | 401 from LiteLLM | 401 401 auth_error |
+| B2 | Gateway key + made-up LiteLLM key | 401 from LiteLLM | 401 401 token_not_found_in_db |
 | B3 | Valid LiteLLM key, no gateway key | 401 from the gateway | 401 Unauthorized. Missing or invalid Entra ID token, or missing Data.All scope. |
-| C1 | Budget stop (not re-run: the first run made 40 calls with no stop) | 403 LlmCostQuotaExceeded | no stop (61 calls to tc22-litellm in the gateway logs, 0 with a cost; price_missing: ) |
+| C2 | LiteLLM key with max_budget USD 0.005: keep calling (stopped after 5 successful calls) | refused by LiteLLM (budget exceeded) | 422 422 budget_exceeded (budget) |
+| C1 | Gateway budget stop (not re-run: the first run made 40 calls with no stop) | 403 LlmCostQuotaExceeded | no stop (72 calls to tc22-litellm in the gateway logs, 0 with a cost; price_missing: ) |
 
-LiteLLM spend log rows for this session (2):
+LiteLLM spend log rows for this session (7):
 
 | Status | Model | User | Key alias | Session ID | Tags | Tokens | USD |
 |---|---|---|---|---|---|---|---|
-| success | gpt-5-mini | dev-example-two | dev-example-two | tc22-20261219165646 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219165646; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 348 | 0.000675 |
-| success | gpt-5-mini | dev-example-two | dev-example-two | tc22-20261219165646 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219165646; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 348 | 0.000675 |
+| success | gpt-5-mini | dev-example-two | dev-example-two | tc22-20261219173032 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219173032; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 284 | 0.000547 |
+| success | gpt-5-mini | dev-example-two | dev-example-two | tc22-20261219173032 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219173032; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 348 | 0.000675 |
+| success | gpt-5-mini | dev-budget-test | dev-budget-test | tc22-20261219173032 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219173032; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 647 | 0.001264 |
+| success | gpt-5-mini | dev-budget-test | dev-budget-test | tc22-20261219173032 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219173032; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 542 | 0.001054 |
+| success | gpt-5-mini | dev-budget-test | dev-budget-test | tc22-20261219173032 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219173032; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 563 | 0.001096 |
+| success | gpt-5-mini | dev-budget-test | dev-budget-test | tc22-20261219173032 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219173032; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 566 | 0.001102 |
+| success | gpt-5-mini | dev-budget-test | dev-budget-test | tc22-20261219173032 | User-Agent: Mozilla; User-Agent: Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; en-US) PowerShell/7.6.11; x-session-id: tc22-20261219173032; x-client-engagement: tailspin; x-purpose: build; x-tool: codex | 571 | 0.001112 |
 
 Gateway log rows (OTelLogs) for the `tc22-litellm` alias, last 24 hours:
 
 | Alias | Calls | Calls with a cost | USD | price_missing |
 |---|---|---|---|---|
-| tc22-litellm | 61 | 0 | 0 |  |
+| tc22-litellm | 72 | 0 | 0 |  |
 <!-- results:end -->
 
 ## Limits
