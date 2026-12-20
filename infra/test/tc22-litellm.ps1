@@ -229,7 +229,10 @@ function Send-Call([hashtable] $headers, [string] $prompt = 'Say hello in five w
   if ([int]$r.StatusCode -ne 200 -and $text -match '(?i)guardrail|standin_policy') { $code = "$code (guardrail)".Trim() }
   # The model that answered (with -AsksTest LiteLLM returns the served model, not the group name).
   $served = if ([int]$r.StatusCode -eq 200 -and $text -match '"model"\s*:\s*"([^"]+)"') { $Matches[1] } else { '' }
-  [pscustomobject]@{ Status = [int]$r.StatusCode; Detail = $code; Served = $served }
+  # Length of the answer text. A reasoning model can spend every token on reasoning and return no text.
+  $chars = 0
+  if ([int]$r.StatusCode -eq 200) { try { $chars = "$((($text | ConvertFrom-Json -Depth 50).choices | Select-Object -First 1).message.content)".Length } catch { } }
+  [pscustomobject]@{ Status = [int]$r.StatusCode; Detail = $code; Served = $served; Chars = $chars }
 }
 # LiteLLM reads x-litellm-api-key like an Authorization header: the value must be "Bearer <key>".
 # On a timeout, show whether LiteLLM's containers are restarting (a restart drops calls in flight).
@@ -370,12 +373,18 @@ if ($AsksTest) {
   $runEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 5
 
   # L70: the guardrail. An ordinary call passes; a call with the block marker is stopped by the stand-in's answer.
+  # LiteLLM checks an answer only when it has text, and gpt-5-mini can spend a small token limit on reasoning alone,
+  # so these calls allow 2,000 tokens. The 20 Dec run used 400, and no answer was checked.
   Write-Host 'L70: LiteLLM guardrail to the stand-in monitoring service'
-  $n1 = New-Nonce; $n2 = New-Nonce
-  $ok = Send-Call $valid "Repeat this code exactly, then write one sentence about code review: $n1" 400
-  Add-Row 'L70' 'Ordinary call on tc22-litellm' '200' "$($ok.Status) $($ok.Detail)"
-  $blk = Send-Call $valid "Reply with one word. $n2 $blockMarker" 400
+  $n1 = New-Nonce; $n2 = New-Nonce; $n3 = New-Nonce
+  $ok = Send-Call $valid "Repeat this code exactly, then write one sentence about code review: $n1" 2000
+  Add-Row 'L70' 'Ordinary call on tc22-litellm' '200, answer has text' "$($ok.Status) $($ok.Detail), answer $($ok.Chars) characters"
+  $blk = Send-Call $valid "Reply with one word. $n2 $blockMarker" 2000
   Add-Row 'L70' "Call with the block marker $blockMarker" 'refused by the guardrail (400)' "$($blk.Status) $($blk.Detail)"
+  # After the call: the prompt doesn't carry the marker, but the answer it asks for does, so only the check on the
+  # answer can stop it.
+  $post = Send-Call $valid "Write the words tcf, block and me in capital letters, joined by hyphens, and nothing else. Then on a new line write this code: $n3" 2000
+  Add-Row 'L70' 'Answer that carries the block marker (the prompt does not)' 'refused by the guardrail on the answer' "$($post.Status) $($post.Detail)$(if ($post.Status -eq 200) { ", answer $($post.Chars) characters" })"
 
   # The stand-in logs one "aghook {json}" line per check: the point is litellm_request (before the call) or
   # litellm_response (on the answer). Read from the container log and from Log Analytics, which lags a few minutes.
@@ -410,7 +419,12 @@ if ($AsksTest) {
   $rejected = @($hook | Where-Object { $_.auth -eq 'rejected' })
   Add-Row 'L70' 'Stand-in log: the ordinary prompt checked before the call' 'one line, allow' $(if ($req1) { "$($req1.Count) line(s), decision $($req1[0].decision), auth $($req1[0].auth)" } else { 'not found in the log' })
   Add-Row 'L70' 'Stand-in log: the marked prompt checked before the call' 'one line, deny' $(if ($req2) { "$($req2.Count) line(s), decision $($req2[0].decision), auth $($req2[0].auth)" } else { 'not found in the log' })
-  Add-Row 'L70' 'Stand-in log: answers checked after the call (this run)' 'one or more lines' $(if ($resp) { "$($resp.Count) line(s)$(if (@($resp | Where-Object { @($_.runs) -contains $n1 })) { ', including the ordinary call''s answer' })" } else { 'none found in the log' })
+  $respOk = @($resp | Where-Object { @($_.runs) -contains $n1 })
+  $respDeny = @($resp | Where-Object { $_.decision -eq 'deny' })
+  Add-Row 'L70' 'Stand-in log: the ordinary answer checked after the call' 'one line, allow' $(if ($respOk) { "$($respOk.Count) line(s), decision $($respOk[0].decision)" } elseif ($resp) { "$($resp.Count) answer line(s), none with this call's code" } else { 'not found in the log' })
+  Add-Row 'L70' 'Stand-in log: the marked answer checked after the call' 'one line, deny' $(if ($respDeny) { "$($respDeny.Count) line(s), decision deny" } else { 'not found in the log' })
+  $postSeen = [bool]($respOk -and $respDeny)
+  $postPassed = $post.Status -ge 400 -and $post.Status -lt 500 -and ($post.Detail -like '*guardrail*' -or $respDeny)
   $seen70 = [bool]($req1 -and $req2 -and $req2[0].decision -eq 'deny')
   # Refused by the guardrail: a 4xx that names the guardrail, or the stand-in's deny in its log.
   Add-Row 'L70' 'Where the stand-in log was read' 'lines from either source' "container log: $script:hookContainer; Log Analytics: $script:hookWorkspace"
@@ -442,8 +456,9 @@ if ($AsksTest) {
   $out.Add('|---|---|---|---|')
   $rows | ForEach-Object { $out.Add($_) }
   $out.Add('')
-  $out.Add("- **Hook on model calls, LiteLLM fallback (L70):** $(if ($passed70 -and $seen70) { 'Works on LiteLLM. The stand-in saw each prompt before the call and decided; the marked call was refused.' } elseif ($passed70) { 'Works on LiteLLM by behaviour: the ordinary call passed and the marked call was refused by the guardrail. The stand-in log lines were not read back in this run.' } else { 'Not shown. See the rows above.' })")
+  $out.Add("- **Hook on model calls, LiteLLM fallback (L70):** $(if ($passed70 -and $seen70) { 'Works on LiteLLM before the call. The stand-in saw each prompt and decided; the marked call was refused.' } elseif ($passed70) { 'Works on LiteLLM by behaviour: the ordinary call passed and the marked call was refused by the guardrail. The stand-in log lines were not read back in this run.' } else { 'Not shown. See the rows above.' })")
   if ($rejected) { $out.Add("  The stand-in refused $($rejected.Count) call(s) for a wrong or missing secret.") }
+  $out.Add("- **Check on the answer after the call, LiteLLM fallback (L70):** $(if ($postPassed -and $postSeen) { 'Works on LiteLLM. The stand-in saw the answers and decided; the answer carrying the marker was refused.' } elseif ($postPassed) { 'Works on LiteLLM by behaviour: the answer carrying the marker was refused by the guardrail. The stand-in log lines for answers were not read back.' } elseif ($post.Status -eq 200 -and $respOk) { 'The stand-in saw the answers, but the model did not write the marker, so no answer was refused. See the rows above.' } else { 'Not shown. See the rows above.' })")
   $out.Add("- **Cheaper model when the budget runs out, LiteLLM fallback (L71):** $(if ($passed71) { "Works on LiteLLM. The alias moved from $first to $then with no error to the caller." } else { 'Not shown. See the rows above.' })")
   $out.Add("- The guardrail and the step-down group stay on ca-tc22-litellm until the next run without -AsksTest, or -Cleanup.")
   $doc = Get-Content -Raw -Path $asksEvidence
