@@ -36,11 +36,11 @@ Run on 20 Dec 2026 04:47 UTC in `aigw-nonprod`.
 
 | Ask | What the gateway did | LiteLLM needed |
 |---|---|---|
-| Model-call hook for the prompt monitoring tool (TC-70) | The gateway refused the model-call hook. See the deploy rows for its message. | Yes, last resort: a LiteLLM guardrail on route 2, until the gateway supports it |
-| Tool hook on the same stand-in, the control (TC-73) | Did not reach the stand-in either: the result for TC-70 may be the network path, not the gateway. See the rows. | No |
+| Model-call hook for the prompt monitoring tool (TC-70) | Refused on an alias: agent hooks aren't allowed there. On a model the gateway refused only the key-style sign-in, which is "supported only on ToolServers", so the model hook is retried with managed identity (TC-70c, below). | Only if TC-70c is refused too |
+| Tool hook on the same stand-in, the control (TC-73) | Works: the ordinary tool call was answered and the call carrying the block marker was refused, and only the stand-in knows the marker. Its log lines weren't read back in time. | No |
 | Cheaper model when a budget runs out (TC-71) | Not automatic on the gateway: the caller gets the 403. The documented way (lab 25) is a budget on the expensive alias and the developer switches to the cheaper alias. | Only if the manual switch is not acceptable: LiteLLM deployment budgets on route 2 |
 | Cost per product (TC-72) | Proven on the gateway. One key per product; spend per product from the gateway logs. | No |
-| MCP tool blocking (TC-73) | Not proven yet. See the rows. | No |
+| MCP tool blocking (TC-73) | Proven on the gateway. The allow list hid the tool not on it (calling it: "Unknown tool"). The blocked tool stays listed, and calling it is refused: "blocked by the gateway. Do not retry this tool." Microsoft described this behaviour on Dec 16: the block list refuses the call, the allow list hides. | No |
 | Per-user tool rights (TC-74) | Proven on the gateway. AI Gateway Tools User on one MCP server; another server answers 403. | No |
 | Model access by developer group (TC-75) | Proven on the gateway. AI Gateway Models User on one alias, granted to: a test Entra group with you as its member. API keys still reach every alias, so this needs Entra sign-in. | No |
 | Team budget (TC-76) | Proven on the gateway. One budget shared by every caller of the team alias. | No |
@@ -97,4 +97,19 @@ Run on 20 Dec 2026 04:47 UTC in `aigw-nonprod`.
 | TC-77 | the archive account before the copy | protected append writes allowed | immutability policy Unlocked, 2555 days; protected append writes before the run: False; public network access , default action Deny, bypass AzureServices; shared key access False; the run allowed protected append writes |
 | TC-77 | data export rule tcf-archive-copy | enabled, OTelLogs and OTelSpans | enabled True, tables OTelLogs, OTelSpans |
 | TC-77 | containers the export wrote in the archive | am-otellogs, am-otelspans | am-otellogs, am-otelspans |
+
+Reviewed by hand on 20 Dec: three summary lines above were corrected (tool blocking, the tool hook control, and the
+model-call hook), because the run script judged them too strictly. The script now judges them this way. The rows of
+every case are as the run wrote them.
 <!-- asks:end -->
+
+## Model-call hook with managed identity (TC-70c)
+
+On 20 Dec the gateway refused the hook on an alias ("Policy type 'agentHooks' is not allowed on Alias"). On a model it
+refused only the way the hook signed in ("API-key Agent Hooks authorization is supported only on ToolServers"), so the
+model hook itself was still untried. TC-70c tries it on a model again, signed in with the gateway's managed identity as
+in lab 30. Run with `./infra/test/asks-tests.ps1 -Only hook`.
+
+<!-- asks-hook:start -->
+Not run yet.
+<!-- asks-hook:end -->

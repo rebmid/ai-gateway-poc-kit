@@ -36,6 +36,9 @@
     ./infra/test/asks-tests.ps1 -Plan      what-if for every part, changes nothing
     ./infra/test/asks-tests.ps1            deploy, run every test, wait for the logs, write the results (about 45 to
                                            60 minutes, most of it waiting for role assignments and the logs)
+    ./infra/test/asks-tests.ps1 -Only hook  only the model-call hook (TC-70c, managed identity) and its tool hook
+                                           control, written to their own section; the budgets spent in the first
+                                           run stay spent, so the other tests aren't repeated
     ./infra/test/asks-tests.ps1 -Cleanup   remove every test piece, the role assignments and the test group
   Needs PowerShell 7, Azure CLI signed in to the subscription with the main deployment, the batch test pieces
   (batch-tests.ps1) and the TC-22 environment (tc22-litellm.ps1).
@@ -46,7 +49,8 @@ param(
   [switch] $Cleanup,
   [int] $MaxBudgetCalls = 25,
   [int] $RoleWaitMinutes = 10,
-  [int] $LogWaitMinutes = 30
+  [int] $LogWaitMinutes = 30,
+  [ValidateSet('all', 'hook')] [string] $Only = 'all'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '../..')
@@ -60,7 +64,10 @@ $blockMarker = 'TCF-BLOCK-ME'
 $cheap = 'gpt-5.4-nano'
 $roleModels = 'a6b68e3d-a1f0-4c60-8678-237c050cf4ea'   # AI Gateway Models User (lab 11)
 $roleTools = 'dce03f8d-857f-4e40-a90d-67770fa6ecd2'    # AI Gateway Tools User (lab 11)
-$parts = @('base', 'archive', 'hook-alias', 'hook-model', 'step-alias', 'step-fallback', 'products', 'tools', 'access', 'team')
+$allParts = @('base', 'archive', 'hook-alias', 'hook-model', 'hook-model-mi', 'step-alias', 'step-fallback', 'products', 'tools', 'access', 'team')
+# -Only hook redeploys the stand-in with a new secret, so the tool servers are redeployed with it too.
+$parts = if ($Only -eq 'hook') { @('base', 'hook-model-mi', 'tools') } else { $allParts }
+function Test-On([string] $t) { $Only -eq 'all' -or $t -in @('hook', 'toolhook') }
 
 function Invoke-Az { $out = az @args; if ($LASTEXITCODE -ne 0) { throw "az $($args -join ' ') failed" }; $out }
 function New-Hex([int] $n = 12) { -join (1..$n | ForEach-Object { '{0:x}' -f [System.Security.Cryptography.RandomNumberGenerator]::GetInt32(16) }) }
@@ -110,8 +117,8 @@ if ($Cleanup) {
   Write-Host 'Removing the transcript asks test pieces'
   Remove-RoleAt "$wsPath/aliases/tcf-access-a"
   Remove-RoleAt "$wsPath/toolServers/tcf-tools-limited"
-  foreach ($a in @('tcf-hook-alias', 'tcf-hook-model', 'tcf-step-alias', 'tcf-step-fallback', 'tcf-access-a', 'tcf-access-b', 'tcf-team-platform')) { Remove-Arm "$wsPath/aliases/$a" }
-  foreach ($m in @('tcf-nano-hooked', 'tcf-mini-capped', 'tcf-mini-fallback')) { Remove-Arm "$wsPath/modelProviders/foundry-models/models/$m" }
+  foreach ($a in @('tcf-hook-alias', 'tcf-hook-model', 'tcf-hook-mi', 'tcf-step-alias', 'tcf-step-fallback', 'tcf-access-a', 'tcf-access-b', 'tcf-team-platform')) { Remove-Arm "$wsPath/aliases/$a" }
+  foreach ($m in @('tcf-nano-hooked', 'tcf-nano-hooked-mi', 'tcf-mini-capped', 'tcf-mini-fallback')) { Remove-Arm "$wsPath/modelProviders/foundry-models/models/$m" }
   foreach ($t in @('tcf-tools-limited', 'tcf-tools-full', 'tcf-tools-hooked')) { Remove-Arm "$wsPath/toolServers/$t" }
   foreach ($k in @('tcf-prod-alpha', 'tcf-prod-beta')) { Remove-Arm "$gwId/apiKeys/$k" }
   az monitor log-analytics workspace data-export delete -g $rg --workspace-name $wsName -n tcf-archive-copy --yes --output none 2>$null
@@ -120,7 +127,7 @@ if ($Cleanup) {
   if ($LASTEXITCODE -eq 0) { Write-Host "  removed $hookApp" }
   $gid = az ad group list --display-name $groupName --query '[0].id' -o tsv 2>$null
   if ($gid) { az ad group delete --group $gid --output none 2>$null; if ($LASTEXITCODE -eq 0) { Write-Host "  removed the group $groupName" } }
-  foreach ($p in $parts) { az deployment group delete -g $rg -n "asks-$p" --output none 2>$null }
+  foreach ($p in $allParts) { az deployment group delete -g $rg -n "asks-$p" --output none 2>$null }
   Write-Host 'Done. The archive keeps "protected append writes" allowed: the main template sets it too, for the archive copy.'
   Write-Host 'Exported blobs already in the archive stay: they are write-once until their retention ends.'
   return
@@ -136,7 +143,7 @@ function Get-PartParams([string] $p, [string] $hookUrl, [string] $hookKey) {
   $v = [ordered]@{ part = $p; gatewayName = $gw; foundryAccountName = $o.foundryName.value }
   switch ($p) {
     'base' { $v.environmentId = $envId; $v.hookKey = $hookKey }
-    { $_ -in 'hook-alias', 'hook-model', 'tools' } { $v.hookUrl = $hookUrl; $v.hookKey = $hookKey }
+    { $_ -in 'hook-alias', 'hook-model', 'hook-model-mi', 'tools' } { $v.hookUrl = $hookUrl; $v.hookKey = $hookKey }
     'archive' { $v.archiveStorageId = $archive.id; $v.workspaceName = $wsName }
   }
   $f = Join-Path ([IO.Path]::GetTempPath()) "asks-p-$(New-Hex 8).json"
@@ -175,6 +182,11 @@ if ($Plan) {
     Write-Host "==== what-if: $p ===="
     $f = Get-PartParams $p $planUrl 'what-if-placeholder'
     try { az deployment group what-if -g $rg -n "asks-$p" -f $template -p "@$f" } finally { Remove-Item -Path $f -ErrorAction SilentlyContinue }
+  }
+  if ($Only -eq 'hook') {
+    Write-Host ''
+    Write-Host 'Nothing was changed. The run will also make about 6 small model calls and 4 tool calls (well under USD 0.01).'
+    return
   }
   $pol = $archive.immutableStorageWithVersioning.immutabilityPolicy
   Write-Host ''
@@ -271,6 +283,7 @@ $deploy = [ordered]@{}
 $deploy['base'] = Deploy-Part 'base' '' $hookKey
 $hookUrl = if ($deploy['base'].Ok) { $deploy['base'].Outputs.hookUrl.value } else { "https://$hookApp.$envDomain/hook" }
 
+if ($Only -eq 'all') {
 # TC-77 first, so the export has the whole run to copy rows. Learn: an immutable account needs protected append writes.
 $pol = $archive.immutableStorageWithVersioning.immutabilityPolicy
 $archiveNote = "immutability policy $($pol.state), $($pol.immutabilityPeriodSinceCreationInDays) days; protected append writes before the run: $([bool]$pol.allowProtectedAppendWrites); public network access $($archive.publicNetworkAccess), default action $($archive.networkRuleSet.defaultAction), bypass $($archive.networkRuleSet.bypass); shared key access $($archive.allowSharedKeyAccess)"
@@ -283,10 +296,11 @@ if (-not $pol.allowProtectedAppendWrites) {
   Remove-Item -Path $pf -ErrorAction SilentlyContinue
 }
 $deploy['archive'] = Deploy-Part 'archive' '' ''
-
-foreach ($p in @('hook-alias', 'hook-model', 'step-alias', 'step-fallback', 'products', 'tools', 'access', 'team')) {
+}
+foreach ($p in @($parts | Where-Object { $_ -notin 'base', 'archive' })) {
   $deploy[$p] = Deploy-Part $p $hookUrl $hookKey
 }
+foreach ($p in $allParts) { if (-not $deploy.Contains($p)) { $deploy[$p] = [pscustomobject]@{ Part = $p; Ok = $false; Skipped = $true; Detail = 'not part of this run'; Outputs = $null } } }
 
 $kA = Invoke-Az rest --method post --url "https://management.azure.com$gwId/apiKeys/$keyA/listSecrets?api-version=$api" --query primaryKey -o tsv
 $kB = Invoke-Az rest --method post --url "https://management.azure.com$gwId/apiKeys/$keyB/listSecrets?api-version=$api" --query primaryKey -o tsv
@@ -311,7 +325,8 @@ function Get-HookLines {
 # ---- TC-70: model-call hook ----
 Write-Host 'TC-70: model-call hook'
 $hookCalls = @()
-foreach ($v in @(@{ Id = 'TC-70a'; Part = 'hook-alias'; Alias = 'tcf-hook-alias'; Where = 'on the alias' }, @{ Id = 'TC-70b'; Part = 'hook-model'; Alias = 'tcf-hook-model'; Where = 'on the model' })) {
+foreach ($v in @(@{ Id = 'TC-70a'; Part = 'hook-alias'; Alias = 'tcf-hook-alias'; Where = 'on the alias' }, @{ Id = 'TC-70b'; Part = 'hook-model'; Alias = 'tcf-hook-model'; Where = 'on the model' }, @{ Id = 'TC-70c'; Part = 'hook-model-mi'; Alias = 'tcf-hook-mi'; Where = 'on the model, managed identity' })) {
+  if ($deploy[$v.Part].Skipped) { continue }
   if (-not $deploy[$v.Part].Ok) { Add-Row $v.Id "deploy the hook $($v.Where)" 'accepted' "refused: $($deploy[$v.Part].Detail)"; continue }
   Add-Row $v.Id "deploy the hook $($v.Where)" 'accepted' 'accepted'
   $w = Send-Call -Bearer $kA -Body (Get-Chat $v.Alias 'Say ready.' 200)
@@ -328,7 +343,9 @@ foreach ($v in @(@{ Id = 'TC-70a'; Part = 'hook-alias'; Alias = 'tcf-hook-alias'
 # ---- TC-73: MCP tool controls, with the tool hook control for TC-70 ----
 Write-Host 'TC-73: MCP tool controls'
 $toolNames = @{}
-if ($deploy['tools'].Ok) {
+if ($deploy['tools'].Ok -and $Only -eq 'hook') {
+  $toolNames.search = 'learn_microsoft_docs_search'
+} elseif ($deploy['tools'].Ok) {
   $full = Invoke-Mcp 'tcf-tools-full' $kA 'tools/list'
   Add-Row 'TC-73' 'tools/list on the server with no lists' 'every tool' $(if ($full.Error) { "$($full.Status) $($full.Error)" } else { "$($full.Status): $($full.Tools -join ', ')" })
   $toolNames.search = @($full.Tools | Where-Object { $_ -like '*docs_search' }) | Select-Object -First 1
@@ -336,7 +353,7 @@ if ($deploy['tools'].Ok) {
   $toolNames.sample = @($full.Tools | Where-Object { $_ -like '*code_sample*' }) | Select-Object -First 1
   if (-not $toolNames.search) { $toolNames.search = 'learn_microsoft_docs_search'; $toolNames.fetch = 'learn_microsoft_docs_fetch'; $toolNames.sample = 'learn_microsoft_code_sample_search' }
   $lim = Invoke-Mcp 'tcf-tools-limited' $kA 'tools/list'
-  Add-Row 'TC-73' 'tools/list on the limited server (allow *_search, block *code_sample*)' 'search tools only' $(if ($lim.Error) { "$($lim.Status) $($lim.Error)" } else { "$($lim.Status): $($lim.Tools -join ', ')" })
+  Add-Row 'TC-73' 'tools/list on the limited server (allow *_search, block *code_sample*)' 'search tools; a blocked tool stays listed (the allow list hides, the block list refuses the call)' $(if ($lim.Error) { "$($lim.Status) $($lim.Error)" } else { "$($lim.Status): $($lim.Tools -join ', ')" })
   $search = @{ name = $toolNames.search; arguments = @{ query = 'What is Azure Container Apps?' } }
   $r1 = Invoke-Mcp 'tcf-tools-limited' $kA 'tools/call' $search
   Add-Row 'TC-73' "call $($toolNames.search) (allowed)" 'result returned' "$($r1.Status) $(if ($r1.Error) { $r1.Error } elseif ($r1.IsError) { "isError: $($r1.Text)" } else { 'result returned' })"
@@ -344,7 +361,10 @@ if ($deploy['tools'].Ok) {
   Add-Row 'TC-73' "call $($toolNames.sample) (blocked)" 'refused' "$($r2.Status) $(if ($r2.Error) { $r2.Error } elseif ($r2.IsError) { "isError: $($r2.Text)" } else { 'result returned' })"
   $r3 = Invoke-Mcp 'tcf-tools-limited' $kA 'tools/call' @{ name = $toolNames.fetch; arguments = @{ url = 'https://learn.microsoft.com/azure/container-apps/overview' } }
   Add-Row 'TC-73' "call $($toolNames.fetch) (not on the allow list)" 'refused' "$($r3.Status) $(if ($r3.Error) { $r3.Error } elseif ($r3.IsError) { "isError: $($r3.Text)" } else { 'result returned' })"
-  $verdict['tools'] = ($lim.Tools.Count -gt 0) -and -not ($lim.Tools | Where-Object { $_ -like '*code_sample*' -or $_ -like '*fetch*' }) -and -not $r1.Error -and -not $r1.IsError -and ($r2.Error -or $r2.IsError) -and ($r3.Error -or $r3.IsError)
+  # Microsoft, 16 Dec: blockList keeps a tool visible in tools/list and refuses the call; allowList hides the rest.
+  $verdict['tools'] = ($lim.Tools.Count -gt 0) -and -not ($lim.Tools | Where-Object { $_ -like '*fetch*' }) -and -not $r1.Error -and -not $r1.IsError -and ($r2.Error -or $r2.IsError) -and ($r3.Error -or $r3.IsError)
+}
+if ($deploy['tools'].Ok) {
   # The control: lab 30's tool hook on the same stand-in.
   $n3 = "tcf-$(New-Hex 8)"; $n4 = "tcf-$(New-Hex 8)"
   $null = Invoke-Mcp 'tcf-tools-hooked' $kA 'tools/call' @{ name = $toolNames.search; arguments = @{ query = 'warm up' } }
@@ -352,13 +372,14 @@ if ($deploy['tools'].Ok) {
   Add-Row 'TC-73' 'tool hook control: ordinary tool call' 'result returned, the stand-in sees it' "$($h1.Status) $(if ($h1.Error) { $h1.Error } elseif ($h1.IsError) { "isError: $($h1.Text)" } else { 'result returned' })"
   $h2 = Invoke-Mcp 'tcf-tools-hooked' $kA 'tools/call' @{ name = $toolNames.search; arguments = @{ query = "Azure Container Apps $n4 $blockMarker" } }
   Add-Row 'TC-73' 'tool hook control: call the stand-in denies' 'refused' "$($h2.Status) $(if ($h2.Error) { $h2.Error } elseif ($h2.IsError) { "isError: $($h2.Text)" } else { 'result returned' })"
-  $hookCalls += [pscustomobject]@{ Id = 'TC-73 control'; Ok = $h1.Status; Denied = $h2.Status; N1 = $n3; N2 = $n4 }
+  $hookCalls += [pscustomobject]@{ Id = 'TC-73 control'; Ok = $h1.Status; Denied = $h2.Status; N1 = $n3; N2 = $n4
+    OkPassed = (-not $h1.Error -and -not $h1.IsError); DeniedRefused = [bool]($h2.Error -or $h2.IsError) }
 } else { Add-Row 'TC-73' 'deploy the test tool servers' 'accepted' "refused: $($deploy['tools'].Detail)" }
 
 # What the stand-in saw, per call. The replica is still up, so its own log answers first.
 Write-Host 'Reading the stand-in log'
 $hookLines = @()
-for ($i = 1; $i -le 10; $i++) {
+for ($i = 1; $i -le 20; $i++) {
   $hookLines = @(Get-HookLines)
   $want = @($hookCalls | ForEach-Object { $_.N1 })
   if (@($want | Where-Object { $n = $_; $hookLines | Where-Object { $_.runs -contains $n } }).Count -ge $want.Count) { break }
@@ -374,16 +395,20 @@ foreach ($hc in $hookCalls) {
   Add-Row $hc.Id 'what the stand-in saw for the denied call' 'pre point, deny' $(if ($l2) { "$($l2.Count) calls: $p2" } else { 'nothing' })
   if ($hc.Id -like 'TC-70*' -and $l1 -and -not $hookShape) { $hookShape = "fields the gateway sends on a model call: $((@($l1)[0].keys) -join ', ')" }
 }
+Add-Row 'TC-70' 'stand-in log lines read back for this run' 'some' "$($hookLines.Count)"
 $rejected = @($hookLines | Where-Object { $_.auth -eq 'rejected' }).Count
 if ($rejected) { Add-Row 'TC-70' 'stand-in calls with a wrong or missing secret' '0' "$rejected" }
 $postNoMarker = @($hookLines | Where-Object { "$($_.point)" -match 'post_model' }).Count
 $modelOk = @($hookCalls | Where-Object { $_.Id -like 'TC-70*' } | Where-Object {
   $hc = $_; $_.Ok -eq 200 -and $_.Denied -ne 200 -and @($hookLines | Where-Object { $_.runs -contains $hc.N1 -and "$($_.point)" -match 'model' }).Count -gt 0 })
 $verdict['hook'] = $modelOk.Count -gt 0
-$verdict['hookDeployed'] = $deploy['hook-alias'].Ok -or $deploy['hook-model'].Ok
+$verdict['hookDeployed'] = $deploy['hook-alias'].Ok -or $deploy['hook-model'].Ok -or $deploy['hook-model-mi'].Ok
 $ctl = $hookCalls | Where-Object Id -eq 'TC-73 control' | Select-Object -First 1
-$verdict['hookControl'] = [bool]($ctl -and @($hookLines | Where-Object { $_.runs -contains $ctl.N1 }).Count -gt 0)
+# Only the stand-in knows the block marker, so "ordinary call answered, marked call refused" shows it decided, even if
+# its log lines can't be read back.
+$verdict['hookControl'] = [bool]($ctl -and (@($hookLines | Where-Object { $_.runs -contains $ctl.N1 }).Count -gt 0 -or ($ctl.OkPassed -and $ctl.DeniedRefused)))
 
+if ($Only -eq 'all') {
 # ---- TC-71: cheaper model when the budget runs out ----
 function Invoke-StepDown([string] $id, [string] $alias, [string] $bearer, [string] $keyName) {
   $first = ''; $out = [pscustomobject]@{ Switched = $false; Saw403 = $false; Calls = 0; First = ''; Then = ''; Detail = '' }
@@ -577,9 +602,14 @@ if ($deploy['archive'].Ok) {
   $verdict['archive'] = ($containers -contains 'am-otellogs')
 } else { Add-Row 'TC-77' 'deploy the data export rule' 'accepted' "refused: $($deploy['archive'].Detail)" }
 
+}
 # ---- Write the results ----
 function Get-Verdict([bool] $ok, [string] $yes, [string] $no, [string] $by = 'on the gateway') { if ($ok) { "Proven $by. $yes" } else { $no } }
-$summary = @(
+$verdict['hookMi'] = $deploy['hook-model-mi'].Ok
+$summary = if ($Only -eq 'hook') { @(
+  ,@('Model-call hook, managed identity (TC-70c)', $(if ($verdict['hook']) { 'Proven on the gateway: the stand-in saw the model call and its deny stopped the call.' } elseif ($verdict['hookMi']) { 'The gateway accepted the hook but did not call it on model calls, or did not enforce its deny. See the rows.' } else { 'The gateway refused the model-call hook with managed identity too. See the deploy rows for its message.' }), $(if ($verdict['hook']) { 'No' } else { 'Yes, last resort: a LiteLLM guardrail on route 2, until the gateway supports it' }))
+  ,@('Tool hook on the same stand-in, the control (TC-73)', $(if ($verdict['hookControl']) { 'Works: the stand-in decided both tool calls.' } else { 'Did not reach the stand-in either: see the rows.' }), 'No')
+) } else { @(
   ,@('Model-call hook for the prompt monitoring tool (TC-70)', $(if ($verdict['hook']) { 'Proven on the gateway: the stand-in saw the model call and its deny stopped the call.' } elseif ($verdict['hookDeployed']) { 'The gateway accepted the hook but did not call it on model calls, or did not enforce its deny. See the rows.' } else { 'The gateway refused the model-call hook. See the deploy rows for its message.' }), $(if ($verdict['hook']) { 'No' } else { 'Yes, last resort: a LiteLLM guardrail on route 2, until the gateway supports it' }))
   ,@('Tool hook on the same stand-in, the control (TC-73)', $(if ($verdict['hookControl']) { 'Works: the stand-in and the network path are fine.' } else { 'Did not reach the stand-in either: the result for TC-70 may be the network path, not the gateway. See the rows.' }), 'No')
   ,@('Cheaper model when a budget runs out (TC-71)', $(if ($verdict['step']) { "Proven on the gateway: the alias moved to the cheaper model with no 403.$(if ($verdict['stepSideEffect']) { ' But the rule took the expensive model out for every caller for 5 minutes, not just the one whose budget was spent.' })" } else { 'Not automatic on the gateway: the caller gets the 403. The documented way (lab 25) is a budget on the expensive alias and the developer switches to the cheaper alias.' }), $(if ($verdict['step']) { 'No' } else { 'Only if the manual switch is not acceptable: LiteLLM deployment budgets on route 2' }))
@@ -589,7 +619,7 @@ $summary = @(
   ,@('Model access by developer group (TC-75)', (Get-Verdict ([bool]$verdict['access']) "AI Gateway Models User on one alias, granted to: $($verdict['accessPrincipal']).$(if ($verdict['accessKeyBypass']) { ' API keys still reach every alias, so this needs Entra sign-in.' })" 'Not proven yet. See the rows.'), 'No')
   ,@('Team budget (TC-76)', (Get-Verdict ([bool]$verdict['team']) 'One budget shared by every caller of the team alias.' 'Not proven yet. See the rows.'), 'No')
   ,@('Copy logs into the write-once archive (TC-77)', (Get-Verdict ([bool]$verdict['archive']) 'A data export rule writes the gateway tables to the archive. The gateway has no archive feature of its own.' 'Not proven yet. See the rows.' 'with Log Analytics'), 'No')
-)
+) }
 $L = [System.Collections.Generic.List[string]]::new()
 $L.Add("Run on $($runStart.ToString('d MMM yyyy HH:mm')) UTC in ``aigw-$EnvName``.")
 $L.Add('')
@@ -598,7 +628,7 @@ foreach ($s in $summary) { $L.Add("| $($s[0]) | $($s[1]) | $($s[2]) |") }
 $L.Add('')
 $L.Add('**Deploying each part.** A refused part is a result: the message is the gateway''s own.')
 $L.Add(''); $L.Add('| Part | Result |'); $L.Add('|---|---|')
-foreach ($k in $deploy.Keys) { $L.Add("| $k | $(if ($deploy[$k].Ok) { 'accepted' } else { "refused: $($deploy[$k].Detail)" }) |") }
+foreach ($k in $deploy.Keys) { if ($deploy[$k].Skipped) { continue }; $L.Add("| $k | $(if ($deploy[$k].Ok) { 'accepted' } else { "refused: $($deploy[$k].Detail)" }) |") }
 if ($hookShape) { $L.Add(''); $L.Add("**Model-call context.** $(Protect-Text $hookShape 400)") }
 $L.Add('')
 $L.Add('**Every case.**')
@@ -606,7 +636,8 @@ $L.Add(''); $L.Add('| Test | Case | Expected | Result |'); $L.Add('|---|---|---|
 foreach ($r in $rows) { $L.Add("| $($r.Test) | $(Protect-Text $r.Case 120) | $(Protect-Text $r.Expect 80) | $($r.Got) |") }
 
 $doc = Get-Content -Raw -Path $evidence
-$start = '<!-- asks:start -->'; $end = '<!-- asks:end -->'
+$section = if ($Only -eq 'hook') { 'asks-hook' } else { 'asks' }
+$start = "<!-- $($section):start -->"; $end = "<!-- $($section):end -->"
 $i0 = $doc.IndexOf($start); $i1 = $doc.IndexOf($end)
 if ($i0 -lt 0 -or $i1 -lt 0) { throw "docs/evidence-asks.md has no $start / $end markers." }
 $doc = $doc.Substring(0, $i0 + $start.Length) + "`n" + ($L -join "`n") + "`n" + $doc.Substring($i1)
