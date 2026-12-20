@@ -13,28 +13,13 @@ gateway's API says it. **Inferred** means reasoning, not a test result.
 
 ## The architecture
 
-Every call enters through Azure AI Gateway. It then goes straight to Foundry (route 1) or to LiteLLM, which calls
-Foundry (route 2).
+Every call enters through Azure AI Gateway. After it, a call takes one of two routes.
 
-```
-                         gateway key, own LiteLLM key (route 2),
-                         x-litellm-session-id, x-litellm-tags
- Developer or agent ───────────────────────────────────────────▶ Azure AI Gateway
-                                                                  · one key per developer
-                                                                  · monthly USD budget (403)
-                                                                  · token limit (429)
-                                                                  · failover between deployments
-                                                                  · forwards the x- headers
-                                                                     │            │
-                                          route 1, managed identity  │            │  route 2
-                                          over a private endpoint    ▼            ▼
-                                                        Microsoft Foundry ◀── LiteLLM (behind the gateway)
-                                                        · keys turned off      · checks the developer's own key
-                                                        · no public access     · budget per key (422)
-                                                                               · stores session ID and tags
-                                                                               · stores full prompt and answer
- Gateway telemetry ──▶ Log Analytics: key, model, cost, prompt; no streamed answers; no session ID or tags
-```
+![Every call enters through Azure AI Gateway. Route 1 goes straight to Foundry; route 2 goes through LiteLLM to Foundry.](images/architecture.png)
+
+- **The gateway is on every call.** It checks the developer's gateway key, applies the token limit, fails over between deployments and logs the call.
+- **Route 1, direct.** The gateway's monthly budget stops spend (403). The gateway's logs are the record.
+- **Route 2, through LiteLLM.** LiteLLM checks the developer's own LiteLLM key, stops spend with its own budget (422) and records the session ID, tags and full transcript.
 
 ## What was built
 
