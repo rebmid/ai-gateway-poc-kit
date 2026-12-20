@@ -172,6 +172,7 @@ Run with `tc22-litellm.ps1 -AsksTest` on 20 Dec 2026 16:14 UTC in `aigw-nonprod`
 | L71 | Next call on the same alias | still gpt-5.4-nano | 200, served by gpt-5.4-nano-2026-03-17 |
 
 - **Hook on model calls, LiteLLM fallback (L70):** Works on LiteLLM. The stand-in saw each prompt before the call and decided; the marked call was refused.
+  Added by hand after the run: this proves the check before the call only. The stand-in logged no checks of the answers after the call, so the after-call half is unproven.
 - **Cheaper model when the budget runs out, LiteLLM fallback (L71):** Works on LiteLLM. The alias moved from gpt-5-mini-2025-08-07 to gpt-5.4-nano-2026-03-17 with no error to the caller.
 - The guardrail and the step-down group stay on ca-tc22-litellm until the next run without -AsksTest, or -Cleanup.
 <!-- asks-litellm:end -->
