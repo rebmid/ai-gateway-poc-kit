@@ -64,7 +64,7 @@ scripts/
   connect-telemetry.ps1       connects the gateway to Application Insights (Bicep can't do this step alone)
   set-gateway-policies.ps1    sets the per-developer USD budget at gateway scope (Bicep can't write it)
   import-claude.ps1           publishes Acme's existing Claude deployments with the same controls
-  set-evidence-retention.ps1  sets 2,555-day retention on the prompt tables
+  set-evidence-retention.ps1  sets seven-year (2,556-day) retention on the prompt tables
 docs/
   requirements-coverage.md    every Acme row: built, partial or gap
   test-plan.md                what to prove in non-production before production

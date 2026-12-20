@@ -18,8 +18,8 @@ param vnetAddressPrefix string = '10.40.0.0/22'
 @maxValue(730)
 param analyticsRetentionDays int = 90
 
-@description('Retention for the evidence archive, in days. 2555 is seven years, the figure in the requirements doc.')
-param evidenceRetentionDays int = 2555
+@description('Retention for the evidence archive, in days. 2556 is seven years (the requirements doc\'s seven-year evidence position), the same figure Log Analytics accepts for seven years.')
+param evidenceRetentionDays int = 2556
 
 @description('OpenAI-family deployments to create in Foundry. Claude is not created here: it needs Marketplace attestation values that belong to Acme (see docs/requirements-coverage.md).')
 param openAiDeployments array

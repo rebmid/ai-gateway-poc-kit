@@ -225,7 +225,7 @@ Log Analytics Reader on the workspace, because it reads every table.
 
 **Retention:** after the first calls have created the tables, run
 `./scripts/set-evidence-retention.ps1 -ResourceGroup $rg -WorkspaceName $o.workspaceName.value`. It keeps prompt
-tables for 2,555 days. Don't lock the evidence archive until Legal decides: locking is irreversible.
+tables for 2,556 days (seven years; beyond two years Azure accepts only whole years). Don't lock the evidence archive until Legal decides: locking is irreversible.
 
 ## Troubleshooting
 

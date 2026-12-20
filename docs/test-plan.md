@@ -26,4 +26,4 @@ The tests marked **batch** run together with `infra/test/batch-tests.ps1` (`-Pla
 | TC-31 | 31 | Put a fake secret in a model prompt and in an MCP tool call | Tool call is denied by the hook (lab 30). Model prompt: record whether anything stops it |
 | TC-41 | 24 | Time the log query after a call | Record the delay between the call and the row being queryable, and compare it with how long Acme's CI gate waits. **Batch.** |
 | TC-51 | 35 | Turn off public access to Foundry, then call through the gateway | Works from the gateway, fails from the internet. **Batch.** |
-| TC-60 | Section 5 | Retention | Confirm the table keeps 2,555 days total and the archive blocks deletes. **Batch.** |
+| TC-60 | Section 5 | Retention | Confirm the tables keep 2,556 days (seven years) total and the archive blocks deletes. **Batch.** |
