@@ -32,5 +32,69 @@ pieces with `-Cleanup`. The stand-in runs in the TC-22 environment, so run `-Cle
 ## Results
 
 <!-- asks:start -->
-Not run yet.
+Run on 20 Dec 2026 04:47 UTC in `aigw-nonprod`.
+
+| Ask | What the gateway did | LiteLLM needed |
+|---|---|---|
+| Model-call hook for the prompt monitoring tool (TC-70) | The gateway refused the model-call hook. See the deploy rows for its message. | Yes, last resort: a LiteLLM guardrail on route 2, until the gateway supports it |
+| Tool hook on the same stand-in, the control (TC-73) | Did not reach the stand-in either: the result for TC-70 may be the network path, not the gateway. See the rows. | No |
+| Cheaper model when a budget runs out (TC-71) | Not automatic on the gateway: the caller gets the 403. The documented way (lab 25) is a budget on the expensive alias and the developer switches to the cheaper alias. | Only if the manual switch is not acceptable: LiteLLM deployment budgets on route 2 |
+| Cost per product (TC-72) | Proven on the gateway. One key per product; spend per product from the gateway logs. | No |
+| MCP tool blocking (TC-73) | Not proven yet. See the rows. | No |
+| Per-user tool rights (TC-74) | Proven on the gateway. AI Gateway Tools User on one MCP server; another server answers 403. | No |
+| Model access by developer group (TC-75) | Proven on the gateway. AI Gateway Models User on one alias, granted to: a test Entra group with you as its member. API keys still reach every alias, so this needs Entra sign-in. | No |
+| Team budget (TC-76) | Proven on the gateway. One budget shared by every caller of the team alias. | No |
+| Copy logs into the write-once archive (TC-77) | Proven with Log Analytics. A data export rule writes the gateway tables to the archive. The gateway has no archive feature of its own. | No |
+
+**Deploying each part.** A refused part is a result: the message is the gateway's own.
+
+| Part | Result |
+|---|---|
+| base | accepted |
+| archive | accepted |
+| hook-alias | refused: DeploymentFailed, ValidationError: One or more fields contain incorrect values: / Policy type 'agentHooks' is not allowed on Alias. |
+| hook-model | refused: DeploymentFailed, ValidationError: One or more fields contain incorrect values: / API-key Agent Hooks authorization is supported only on ToolServers. |
+| step-alias | accepted |
+| step-fallback | accepted |
+| products | accepted |
+| tools | accepted |
+| access | accepted |
+| team | accepted |
+
+**Every case.**
+
+| Test | Case | Expected | Result |
+|---|---|---|---|
+| TC-70a | deploy the hook on the alias | accepted | refused: DeploymentFailed, ValidationError: One or more fields contain incorrect values: / Policy type 'agentHooks' is not allowed on Alias. |
+| TC-70b | deploy the hook on the model | accepted | refused: DeploymentFailed, ValidationError: One or more fields contain incorrect values: / API-key Agent Hooks authorization is supported only on ToolServers. |
+| TC-73 | tools/list on the server with no lists | every tool | 200: learn_microsoft_docs_search, learn_microsoft_docs_fetch, learn_microsoft_code_sample_search |
+| TC-73 | tools/list on the limited server (allow *_search, block *code_sample*) | search tools only | 200: learn_microsoft_docs_search, learn_microsoft_code_sample_search |
+| TC-73 | call learn_microsoft_docs_search (allowed) | result returned | 200 result returned |
+| TC-73 | call learn_microsoft_code_sample_search (blocked) | refused | 200 isError: Tool 'learn_microsoft_code_sample_search' is blocked by the gateway. Do not retry this tool. |
+| TC-73 | call learn_microsoft_docs_fetch (not on the allow list) | refused | 400 -32602 Unknown tool. |
+| TC-73 | tool hook control: ordinary tool call | result returned, the stand-in sees it | 200 result returned |
+| TC-73 | tool hook control: call the stand-in denies | refused | 200 isError: Tool call blocked by a policy before execution |
+| TC-73 control | what the stand-in saw for the ordinary call | pre and post points | nothing |
+| TC-73 control | what the stand-in saw for the denied call | pre point, deny | nothing |
+| TC-71a | tcb-dev-a calls tcf-step-alias until its budget on gpt-5-mini is spent | moves to gpt-5.4-nano with no 403 | 6 calls; first served by gpt-5-mini-2025-08-07; then 403: LLM cost quota is exceeded. Try again in 11 days, 18 hours, 56 minutes, and 49 seconds. |
+| TC-71b | tcb-dev-b calls tcf-step-fallback until its budget on gpt-5-mini is spent | moves to gpt-5.4-nano with no 403 | 5 calls; first served by gpt-5-mini-2025-08-07; then 403: LLM cost quota is exceeded. Try again in 11 days, 18 hours, 56 minutes, and 36 seconds. |
+| TC-76 | tcb-dev-a calls the team alias until the team budget is spent | 403 after a few calls | 11 calls, then 403 LLM cost quota is exceeded. Try again in 11 days, 18 hours, 56 minutes, and 14 seconds. |
+| TC-76 | tcb-dev-b's first call to the team alias | 403: the budget is shared | 403 LLM cost quota is exceeded. Try again in 11 days, 18 hours, 56 minutes, and 14 seconds. |
+| TC-76 | tcb-dev-b on gpt-5.4-nano (not the team alias) | 200 | 200 |
+| TC-72 | tcf-prod-alpha calls gpt-5.4-nano | 3 answered | 3 answered |
+| TC-72 | tcf-prod-beta calls gpt-5-mini | 2 answered | 2 answered |
+| TC-75 | runtime roles you already hold on the whole gateway or workspace | none | none |
+| TC-75 | create the Entra group aigw-lab-model-access with you as its member | created | created |
+| TC-75 | AI Gateway Models User on tcf-access-a for the group | granted | granted |
+| TC-74 | AI Gateway Tools User on tcf-tools-limited for the group | granted | granted |
+| TC-75 | tcf-access-a with your sign-in (role granted) | 200 | 200 |
+| TC-75 | tcf-access-b with your sign-in (no role) | 403 | 403 Access denied. You do not have permission to access the requested resource. Ask an administrator to grant the required Azure role. |
+| TC-75 | tcf-access-b with the API key tcb-dev-a | shows whether keys follow the roles | 200 |
+| TC-74 | tools/list on tcf-tools-limited with your sign-in (role granted) | search tools | 200: learn_microsoft_docs_search, learn_microsoft_code_sample_search |
+| TC-74 | tools/list on tcf-tools-full with your sign-in (no role) | 403 | 403 initialize: { "statusCode": 403, "message": "Access denied. You do not have permission to access the requested resource. Ask an administrator to grant the required Azure role.", "activityId": "<id>" } |
+| TC-72 | spend for product alpha (tcf-prod-alpha, gpt-5.4-nano) | 3 calls, cost above 0 | 3 calls, USD 0.000208 |
+| TC-72 | spend for product beta (tcf-prod-beta, gpt-5-mini) | 2 calls, cost above 0 | 2 calls, USD 0.000547 |
+| TC-77 | the archive account before the copy | protected append writes allowed | immutability policy Unlocked, 2555 days; protected append writes before the run: False; public network access , default action Deny, bypass AzureServices; shared key access False; the run allowed protected append writes |
+| TC-77 | data export rule tcf-archive-copy | enabled, OTelLogs and OTelSpans | enabled True, tables OTelLogs, OTelSpans |
+| TC-77 | containers the export wrote in the archive | am-otellogs, am-otelspans | am-otellogs, am-otelspans |
 <!-- asks:end -->
