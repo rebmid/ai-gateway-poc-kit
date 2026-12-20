@@ -16,6 +16,8 @@
   Order:
     ./infra/test/tc22-litellm.ps1 -Plan       what-if only, changes nothing
     ./infra/test/tc22-litellm.ps1             deploy, run A, B and C, write the results (about 15 to 25 minutes)
+    ./infra/test/tc22-litellm.ps1 -Collect    no redeploy: run A and B again on what is deployed, read the logs,
+                                              record C from the gateway's logs, write the results (about 10 minutes)
     ./infra/test/tc22-litellm.ps1 -Cleanup    remove every test piece and the test budget override
   Run -Cleanup before redeploying infra/main.bicep: the main template's virtual network removes subnets it doesn't define.
   Needs PowerShell 7 and Azure CLI, signed in to the subscription that holds the main deployment.
@@ -24,6 +26,7 @@ param(
   [string] $EnvName = 'nonprod',
   [switch] $Plan,
   [switch] $Cleanup,
+  [switch] $Collect,
   [double] $TestBudgetUsd = 0.02,
   [int] $MaxBudgetCalls = 40
 )
@@ -91,6 +94,7 @@ if ($Cleanup) {
   return
 }
 
+if (-not $Collect) {
 # ---- Parameters. Secrets are new on every run, go to Azure in a temporary file, and are never printed. ----
 $devLitellmKey = "sk-$(New-Secret 40)"
 $paramFile = Join-Path ([IO.Path]::GetTempPath()) "tc22-$([guid]::NewGuid()).json"
@@ -128,6 +132,14 @@ $pol = @($mainPolicies | ConvertFrom-Json -AsHashtable)
 $cost = $pol | Where-Object { $_.type -eq 'costLimit' } | Select-Object -First 1
 $cost['overrides'] = @(@{ apiKeyResourceId = $t.testKeyId.value; amount = $TestBudgetUsd }) + @($cost['overrides'] | Where-Object { $_ })
 & $setPolicies -ResourceGroup $rg -GatewayName $gw -PoliciesJson (ConvertTo-Json -InputObject $pol -Depth 10 -Compress)
+} else {
+  # -Collect: use what is deployed. The developer's LiteLLM key is read back from the Container App's secrets.
+  $t = Invoke-Az deployment group show -g $rg -n $deploymentName --query properties.outputs -o json | ConvertFrom-Json
+  $appSecrets = Invoke-Az rest --method post --url "https://management.azure.com$($t.appId.value)/listSecrets?api-version=2024-03-01" -o json | ConvertFrom-Json
+  $devLitellmKey = ($appSecrets.value | Where-Object { $_.name -eq 'dev-litellm-key' }).value
+  $appSecrets = $null
+  if (-not $devLitellmKey) { throw 'Could not read the developer LiteLLM key from ca-tc22-litellm. Is the test deployed?' }
+}
 
 # ---- Calls through the gateway ----
 $gwKey = Invoke-Az rest --method post --url "https://management.azure.com$gwId/apiKeys/$testKeyName/listSecrets?api-version=$api" --query primaryKey -o tsv
@@ -184,14 +196,17 @@ Add-Result 'B1' 'Gateway key, no LiteLLM key' '401 from LiteLLM' (Send-Call (@{ 
 Add-Result 'B2' 'Gateway key + made-up LiteLLM key' '401 from LiteLLM' (Send-Call (@{ Authorization = "Bearer $gwKey"; 'x-litellm-api-key' = "Bearer sk-$(New-Secret 40)" } + $tags))
 Add-Result 'B3' 'Valid LiteLLM key, no gateway key' '401 from the gateway' (Send-Call (@{ 'x-litellm-api-key' = "Bearer $devLitellmKey" } + $tags))
 
-Write-Host "Spending the USD $TestBudgetUsd test budget"
 $stop = $null; $n = 0
+if (-not $Collect) {
+Write-Host "Spending the USD $TestBudgetUsd test budget"
 for ($n = 1; $n -le $MaxBudgetCalls; $n++) {
   $c = Send-Call $valid 'Write about 300 words on why unit tests matter.' 1500
   if ($c.Status -eq 0) { continue }   # timeout: try again, it isn't the budget
   if ($c.Status -ne 200) { $stop = $c; break }
 }
-if ($stop) { Add-Result 'C1' "Keep calling until the budget stops the key (stopped after $($n - 1) successful calls)" '403 LlmCostQuotaExceeded' $stop }
+}
+if ($Collect) { }
+elseif ($stop) { Add-Result 'C1' "Keep calling until the budget stops the key (stopped after $($n - 1) successful calls)" '403 LlmCostQuotaExceeded' $stop }
 else { Add-Result 'C1' "Keep calling until the budget stops the key ($MaxBudgetCalls calls, no stop)" '403 LlmCostQuotaExceeded' ([pscustomobject]@{ Status = 200; Detail = 'no stop' }) }
 
 # ---- Logs: LiteLLM spend rows (container log) and the gateway's own cost rows ----
@@ -207,33 +222,68 @@ function Get-Rows([string] $q) {
   $cols = $r.tables[0].columns.name
   foreach ($row in $r.tables[0].rows) { $h = [ordered]@{}; for ($i = 0; $i -lt $cols.Count; $i++) { $h[$cols[$i]] = $row[$i] }; [pscustomobject]$h }
 }
-$spendQ = "ContainerAppConsoleLogs_CL | where TimeGenerated > ago(2h) and ContainerAppName_s == '$($t.appName.value)' and Log_s startswith 'tc22-spend ' | project Log_s"
-$gwQ = @"
-OTelLogs | where TimeGenerated > ago(2h)
-| where tostring(Attributes["azure.ai_gateway.api_key_id"]) endswith '/$testKeyName'
-| summarize Calls = count(), Usd = round(sum(todouble(Attributes["azure.ai_gateway.client.token.cost"])), 4) by Model = tostring(Attributes["gen_ai.request.model"])
+# Container console logs land in ContainerAppConsoleLogs_CL or ContainerAppConsoleLogs depending on the workspace;
+# isfuzzy skips whichever doesn't exist.
+$spendQ = @"
+union isfuzzy=true ContainerAppConsoleLogs_CL, ContainerAppConsoleLogs
+| where TimeGenerated > ago(24h)
+| extend Line = coalesce(tostring(column_ifexists('Log_s', '')), tostring(column_ifexists('Log', '')))
+| where Line has 'tc22-spend '
+| project Log_s = Line
 "@
+# The gateway logs every call to the test alias. Filter by alias, not by key: the key ID's format isn't documented.
+$gwQ = @"
+OTelLogs | where TimeGenerated > ago(24h)
+| where tostring(Attributes["gen_ai.request.model"]) == '$alias'
+| summarize Calls = count(),
+            WithCost = countif(isnotempty(tostring(Attributes["azure.ai_gateway.client.token.cost"]))),
+            Usd = round(sum(todouble(Attributes["azure.ai_gateway.client.token.cost"])), 6),
+            PriceMissing = strcat_array(make_set(tostring(Attributes["azure.ai_gateway.price_missing"]), 5), ', ')
+            by Model = tostring(Attributes["gen_ai.request.model"])
+"@
+# Fallback when the console logs aren't in Log Analytics: read the ops container's log stream directly.
+function Get-OpsSpendLines {
+  az extension add -n containerapp --upgrade --only-show-errors --yes 2>$null | Out-Null
+  $out = az containerapp logs show -n $t.appName.value -g $rg --container ops --type console --tail 300 --format text 2>$null
+  @($out | ForEach-Object { if ("$_" -match 'tc22-spend (\{.*\})') { [pscustomobject]@{ Log_s = "tc22-spend $($Matches[1])" } } })
+}
+function ConvertFrom-SpendLines($rows) {
+  @($rows | ForEach-Object { $j = "$($_.Log_s)"; $k = $j.IndexOf('tc22-spend '); if ($k -ge 0) { try { $j.Substring($k + 11) | ConvertFrom-Json } catch { } } } |
+    Where-Object { "$($_.session_id) $($_.tags)" -match [regex]::Escape($session) })
+}
 Write-Host 'Waiting for the logs (up to 10 minutes)'
 $spend = @(); $gwRows = @()
 for ($i = 1; $i -le 20; $i++) {
   Start-Sleep -Seconds 30
-  $spend = @(Get-Rows $spendQ | ForEach-Object { $_.Log_s.Substring(11) | ConvertFrom-Json } | Where-Object { "$($_.session_id)$($_.tags)" -match $session })
+  $spend = ConvertFrom-SpendLines (Get-Rows $spendQ)
+  if ($spend.Count -lt 2) { $spend = ConvertFrom-SpendLines (Get-OpsSpendLines) }
   $gwRows = @(Get-Rows $gwQ)
   if ($spend.Count -ge 2 -and $gwRows.Count -ge 1) { break }
 }
+if ($spend.Count -eq 0) {
+  Write-Host 'No spend rows for this session. Last lines of the ops container (it prints no keys):'
+  az containerapp logs show -n $t.appName.value -g $rg --container ops --type console --tail 20 --format text 2>$null
+}
+# C1 from the gateway's own logs: does it put a cost on calls to the custom provider?
+$g = $gwRows | Select-Object -First 1
+$costNote = if ($g) { "$($g.Calls) calls to $alias in the gateway logs, $($g.WithCost) with a cost; price_missing: $($g.PriceMissing)" } else { 'no gateway log rows found' }
+if ($Collect) {
+  Add-Result 'C1' 'Budget stop (not re-run: the first run made 40 calls with no stop)' '403 LlmCostQuotaExceeded' ([pscustomobject]@{ Status = 'no stop'; Detail = "($costNote)" })
+} else { $results[-1].Detail = "$($results[-1].Detail) ($costNote)" }
 
 # ---- Write the results into docs/evidence-tc22.md ----
 $lines = [System.Collections.Generic.List[string]]::new()
-$lines.Add("Run on $((Get-Date).ToUniversalTime().ToString('d MMM yyyy HH:mm')) UTC in ``aigw-$EnvName``. Session ``$session``. Test budget USD $TestBudgetUsd on ``$testKeyName``.")
+$mode = if ($Collect) { 'Collected with -Collect (A and B re-run on the deployed test, no redeploy)' } else { 'Full run' }
+$lines.Add("$mode on $((Get-Date).ToUniversalTime().ToString('d MMM yyyy HH:mm')) UTC in ``aigw-$EnvName``. Session ``$session``. Test budget USD $TestBudgetUsd on ``$testKeyName``.")
 $lines.Add(''); $lines.Add('| Id | Case | Expected | Got |'); $lines.Add('|---|---|---|---|')
 foreach ($r in $results) { $lines.Add("| $($r.Id) | $($r.Case) | $($r.Expected) | $($r.Status) $($r.Detail) |") }
 $lines.Add(''); $lines.Add("LiteLLM spend log rows for this session ($($spend.Count)):"); $lines.Add('')
 $lines.Add('| Status | Model | User | Key alias | Session ID | Tags | Tokens | USD |'); $lines.Add('|---|---|---|---|---|---|---|---|')
 foreach ($s in $spend) { $lines.Add("| $($s.status) | $($s.model) | $($s.user) | $($s.key_alias) | $($s.session_id) | $((@($s.tags) -join '; ')) | $($s.tokens) | $([math]::Round([double]$s.spend, 6)) |") }
-$lines.Add(''); $lines.Add("Gateway cost rows (OTelLogs) for ``$testKeyName``:"); $lines.Add('')
-$lines.Add('| Model | Calls | USD |'); $lines.Add('|---|---|---|')
-foreach ($g in $gwRows) { $lines.Add("| $($g.Model) | $($g.Calls) | $($g.Usd) |") }
-if ($spend.Count -eq 0) { $lines.Add(''); $lines.Add('No LiteLLM spend rows arrived within 10 minutes. Re-run the spend query in this file later.') }
+$lines.Add(''); $lines.Add("Gateway log rows (OTelLogs) for the ``$alias`` alias, last 24 hours:"); $lines.Add('')
+$lines.Add('| Alias | Calls | Calls with a cost | USD | price_missing |'); $lines.Add('|---|---|---|---|---|')
+foreach ($g in $gwRows) { $lines.Add("| $($g.Model) | $($g.Calls) | $($g.WithCost) | $($g.Usd) | $($g.PriceMissing) |") }
+if ($spend.Count -eq 0) { $lines.Add(''); $lines.Add('No LiteLLM spend rows were found for this session, so A is not proven. See the ops container lines the script printed.') }
 
 $doc = Get-Content -Raw -Path $evidence
 $start = '<!-- results:start -->'; $end = '<!-- results:end -->'

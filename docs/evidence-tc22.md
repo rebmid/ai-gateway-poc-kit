@@ -42,7 +42,18 @@ Template: [`infra/test/tc22-litellm.bicep`](../infra/test/tc22-litellm.bicep). R
 If C1 runs out of calls with no stop, the gateway doesn't price calls to a custom provider, and the budget has to
 come from LiteLLM's own per-key budgets for this route.
 
+## Finding: the gateway's dollar budget doesn't cover this route
+
+First full run, 20 Dec 2026: 40 budget calls through the `tc22-litellm` alias with a USD 0.02 budget on the test key,
+and no 403. The gateway's own telemetry for the test key showed 42 successful calls and 24,532 tokens, and none of
+the calls carries a cost value. The gateway doesn't price calls to a custom provider, so its `costLimit` can't stop
+spend that goes through LiteLLM. On this route the dollar budget has to come from LiteLLM's own per-key budgets,
+which Acme already runs today. The gateway's token limit still applies.
+
 ## Results
+
+`./infra/test/tc22-litellm.ps1 -Collect` re-runs A and B on the deployed test, reads LiteLLM's spend rows and the
+gateway's logs, and rewrites this section. It doesn't redeploy or re-run the budget loop.
 
 <!-- results:start -->
 Run on 20 Dec 2026 00:49 UTC in `aigw-nonprod`. Session `tc22-20261219163132`. Test budget USD 0.02 on `tc22-test`.
