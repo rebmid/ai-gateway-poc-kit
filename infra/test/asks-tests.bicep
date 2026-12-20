@@ -111,6 +111,8 @@ var chatEndpoints = [ '/openai/v1/chat/completions', '/openai/v1/responses' ]
 
 // ---- base: the stand-in decision service ----
 // Answers the Agent Hooks contract (lab 30): HTTP 200 with {"decision": "allow"} or {"decision": "deny", "reason"}.
+// On /beta/litellm_basic_guardrail_api it answers LiteLLM's generic guardrail contract instead (action NONE or BLOCKED),
+// so the same stand-in serves the LiteLLM fallback in infra/test/tc22-litellm.ps1 -AsksTest.
 // It checks the shared secret (or that a bearer token is present), logs one "aghook {json}" line per call to the container log, and never logs the
 // secret. The line has the time, the interception point, the context's top-level keys, its size, whether the block marker
 // was in it, any run markers (tcf-xxxxxxxx) it found, and the first 300 characters, so the shape of a model-call
@@ -134,7 +136,8 @@ class H(http.server.BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace")
         # The secret header (tool hooks), or a bearer token (the gateway's managed identity, TC-70c). The token is
         # not validated: this is a lab stand-in. Acme's monitoring tool would validate it.
-        auth = "key" if self.headers.get("x-hook-key") == KEY else ("bearer" if (self.headers.get("authorization") or "").startswith("Bearer ey") else "")
+        # LiteLLM's generic guardrail sends the key in x-api-key (the LiteLLM fallback test, asks-litellm).
+        auth = "key" if KEY in (self.headers.get("x-hook-key"), self.headers.get("x-api-key")) else ("bearer" if (self.headers.get("authorization") or "").startswith("Bearer ey") else "")
         if not auth:
             print("aghook " + json.dumps({"t": int(time.time()), "auth": "rejected", "path": self.path}), flush=True)
             return self.send(401, {"error": "unauthorized"})
@@ -145,9 +148,14 @@ class H(http.server.BaseHTTPRequestHandler):
         if not isinstance(ctx, dict):
             ctx = {}
         deny = MARK in raw
-        print("aghook " + json.dumps({"t": int(time.time()), "auth": auth, "point": str(ctx.get("interception_point", "")), "keys": sorted(ctx.keys())[:25],
+        litellm = self.path.endswith("litellm_basic_guardrail_api")
+        point = ("litellm_" + str(ctx.get("input_type", ""))) if litellm else str(ctx.get("interception_point", ""))
+        print("aghook " + json.dumps({"t": int(time.time()), "auth": auth, "point": point, "keys": sorted(ctx.keys())[:25],
               "chars": len(raw), "has_mark": deny, "runs": sorted(set(RUN.findall(raw)))[:5],
               "decision": "deny" if deny else "allow", "head": raw[:300]}), flush=True)
+        if litellm:
+            # LiteLLM's generic guardrail contract: action NONE lets the call through, BLOCKED stops it.
+            return self.send(200, {"action": "BLOCKED", "blocked_reason": "standin_policy:block_marker"} if deny else {"action": "NONE"})
         if deny:
             return self.send(200, {"decision": "deny", "reason": "standin_policy:block_marker"})
         self.send(200, {"decision": "allow", "reason": "policy_satisfied"})

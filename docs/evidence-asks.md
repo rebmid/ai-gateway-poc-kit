@@ -113,3 +113,26 @@ in lab 30. Run with `./infra/test/asks-tests.ps1 -Only hook`.
 <!-- asks-hook:start -->
 Not run yet.
 <!-- asks-hook:end -->
+
+## LiteLLM fallbacks (L70, L71)
+
+LiteLLM is the last resort, for the asks the gateway failed. Two did on 20 Dec: the cheaper model when a budget runs
+out (TC-71, neither the alias failure rule nor the model's fallback policy moved the caller off the 403), and the hook
+on model calls (TC-70, unless TC-70c above works). Both are tried on the LiteLLM that is already deployed behind the
+gateway for TC-22, so nothing new is added beside it.
+
+- **L70, hook on model calls.** A LiteLLM guardrail (`generic_guardrail_api`) sends each prompt before the call, and
+  each answer after it, to the same stand-in the gateway test uses, and stops the call when the stand-in answers
+  BLOCKED. If the stand-in can't be reached, the call is refused. Acme's prompt monitoring tool would take the
+  stand-in's place. Only needed if TC-70c fails; the run does both tests together.
+- **L71, cheaper model when a budget runs out.** A LiteLLM model group with two deployments: gpt-5-mini with a small
+  budget (USD 0.003 by default) tried first, and gpt-5.4-nano. Once the budget is spent, LiteLLM's budget filter
+  leaves only gpt-5.4-nano, so the same alias, `tc22-stepdown` on the gateway, keeps answering with no error.
+
+Run with `./infra/test/tc22-litellm.ps1 -AsksTest -Plan` (what-if only), then `./infra/test/tc22-litellm.ps1
+-AsksTest`. Run `./infra/test/asks-tests.ps1 -Only hook` first: it deploys the stand-in, and this run reads the
+stand-in's address and secret from it. LiteLLM restarts with an empty database.
+
+<!-- asks-litellm:start -->
+Not run yet.
+<!-- asks-litellm:end -->

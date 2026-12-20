@@ -66,6 +66,19 @@ param storePromptsInSpendLogs bool = false
 @description('With storePromptsInSpendLogs, LiteLLM cuts any text longer than this in the stored request and answer. Its default is 2048 characters, too short for a full transcript.')
 param maxStoredTextChars string = '1000000'
 
+@description('Asks test fallbacks (infra/test/tc22-litellm.ps1 -AsksTest): the LiteLLM stand-ins for the two asks the AI Gateway could not do on 20 Dec. A guardrail that sends every prompt and answer to the stand-in monitoring service, and a model group that drops from gpt-5-mini to gpt-5.4-nano when a budget on gpt-5-mini is spent. Off unless -AsksTest asks for it.')
+param asksFallbacks bool = false
+
+@description('With asksFallbacks: base URL of the stand-in decision service from infra/test/asks-tests.bicep (no path). LiteLLM adds /beta/litellm_basic_guardrail_api.')
+param hookBaseUrl string = ''
+
+@secure()
+@description('With asksFallbacks: the stand-in\'s shared secret, read from its Container App by the run script.')
+param hookKey string = ''
+
+@description('With asksFallbacks: budget in USD on the gpt-5-mini deployment of the step-down group.')
+param stepBudgetUsd string = '0.003'
+
 @secure()
 @description('Value of the header the gateway adds on every call to LiteLLM (a custom provider needs one). It is not a LiteLLM key.')
 param gatewayBackendSecret string
@@ -154,13 +167,55 @@ var storeEnv = storePromptsInSpendLogs ? [
   { name: 'MAX_STRING_LENGTH_PROMPT_IN_DB', value: maxStoredTextChars }
 ] : []
 
-var litellmConfig = '''
+// The asks test adds two model groups and a guardrail (asksFallbacks). Order 1 is tried first; once the budget on the
+// gpt-5-mini deployment is spent, LiteLLM's budget filter leaves only the gpt-5.4-nano deployment (order 2). If the
+// router drops the group instead, the fallback sends the call to gpt-5.4-nano-backup.
+var asksModels = '''
+  - model_name: gpt-5-mini-stepdown
+    litellm_params:
+      model: azure/gpt-5-mini
+      api_base: FOUNDRY_ENDPOINT
+      api_version: v1
+      max_budget: STEP_BUDGET
+      budget_duration: 30d
+      order: 1
+  - model_name: gpt-5-mini-stepdown
+    litellm_params:
+      model: azure/gpt-5.4-nano
+      api_base: FOUNDRY_ENDPOINT
+      api_version: v1
+      order: 2
+  - model_name: gpt-5.4-nano-backup
+    litellm_params:
+      model: azure/gpt-5.4-nano
+      api_base: FOUNDRY_ENDPOINT
+      api_version: v1
+'''
+// The guardrail stands in for Acme's prompt monitoring tool: before each call and after each answer, LiteLLM posts the
+// text to the stand-in and stops the call if it answers BLOCKED. fail_closed: if the stand-in can't be reached, the call
+// is refused.
+var asksSettings = '''
+router_settings:
+  fallbacks: [{"gpt-5-mini-stepdown": ["gpt-5.4-nano-backup"]}]
+guardrails:
+  - guardrail_name: standin-monitor
+    litellm_params:
+      guardrail: generic_guardrail_api
+      mode: [pre_call, post_call]
+      api_base: HOOK_BASE
+      api_key: os.environ/STANDIN_HOOK_KEY
+      unreachable_fallback: fail_closed
+      default_on: true
+'''
+var litellmModels = '''
 model_list:
   - model_name: gpt-5-mini
     litellm_params:
       model: azure/gpt-5-mini
       api_base: FOUNDRY_ENDPOINT
       api_version: v1
+'''
+var litellmBaseSettings = '''
 litellm_settings:
   # Entra ID with the container's managed identity (AZURE_CLIENT_ID). Foundry has keys turned off.
   enable_azure_ad_token_refresh: true
@@ -172,7 +227,11 @@ general_settings:
   # The developer's LiteLLM key arrives in this header as "Bearer sk-...". The gateway removes the developer's
   # Authorization header.
   litellm_key_header_name: x-litellm-api-key
+  # On for the asks test only: answers carry the model that served them (gpt-5-mini or gpt-5.4-nano) instead of the
+  # group name, so the run can see the step-down.
+  return_raw_model_name: RAW_MODEL_NAME
 '''
+var litellmConfig = replace(replace(replace(concat(litellmModels, asksFallbacks ? asksModels : '', litellmBaseSettings, asksFallbacks ? asksSettings : ''), 'STEP_BUDGET', stepBudgetUsd), 'HOOK_BASE', hookBaseUrl), 'RAW_MODEL_NAME', asksFallbacks ? 'true' : 'false')
 
 // Registers the developer key once LiteLLM is up, then prints each new spend row to the container log
 // (ContainerAppConsoleLogs_CL) as one "tc22-spend {json}" line. It prints no keys, only the key alias.
@@ -221,14 +280,14 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
     // One replica: the Postgres sidecar is local to it.
     scaleSettings: { minReplicas: 1, maxReplicas: 1 }
     managedIdentities: { userAssignedResourceIds: [ identity.outputs.resourceId ] }
-    secrets: [
+    secrets: concat([
       { name: 'litellm-master-key', value: litellmMasterKey }
       { name: 'dev-litellm-key', value: developerLitellmKey }
       { name: 'budget-litellm-key', value: budgetLitellmKey }
       { name: 'postgres-password', value: postgresPassword }
       { name: 'database-url', value: 'postgresql://litellm:${postgresPassword}@localhost:5432/litellm' }
       { name: 'litellm-config', value: replace(replace(litellmConfig, '\r', ''), 'FOUNDRY_ENDPOINT', foundryEndpoint) }
-    ]
+    ], asksFallbacks ? [ { name: 'standin-hook-key', value: hookKey } ] : [])
     volumes: [
       {
         name: 'litellm-config'
@@ -247,7 +306,7 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
           { name: 'DATABASE_URL', secretRef: 'database-url' }
           { name: 'AZURE_CLIENT_ID', value: identity.outputs.clientId }
           { name: 'AZURE_CREDENTIAL', value: 'ManagedIdentityCredential' }
-        ], storeEnv)
+        ], storeEnv, asksFallbacks ? [ { name: 'STANDIN_HOOK_KEY', secretRef: 'standin-hook-key' } ] : [])
         volumeMounts: [ { volumeName: 'litellm-config', mountPath: '/litellm' } ]
       }
       {
@@ -351,6 +410,32 @@ resource alias 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01
         period: 'minute'
         counterKey: [ 'identity' ]
       }
+    ]
+  }
+}
+
+// Asks test: the step-down group through the gateway, as alias tc22-stepdown (route 2).
+resource stepModel 'Microsoft.ApiManagement/aigateways/workspaces/modelProviders/models@2026-11-01' = if (asksFallbacks) {
+  parent: provider
+  name: 'gpt-5-mini-stepdown'
+  properties: {
+    displayName: 'gpt-5-mini-stepdown via LiteLLM'
+    endpoints: [
+      { api: 'v1/chat/completions', path: '/v1/chat/completions' }
+    ]
+    deployment: {
+      modelName: 'gpt-5-mini-stepdown'
+    }
+  }
+}
+
+resource stepAlias 'Microsoft.ApiManagement/aigateways/workspaces/aliases@2026-11-01' = if (asksFallbacks) {
+  parent: workspace
+  name: 'tc22-stepdown'
+  properties: {
+    aliasName: 'tc22-stepdown'
+    backendModels: [
+      { resourceId: stepModel.id }
     ]
   }
 }

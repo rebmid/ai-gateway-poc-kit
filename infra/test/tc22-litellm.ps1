@@ -12,6 +12,11 @@
     C2 LiteLLM's own per-key budget stops a developer on this route (a second LiteLLM key, max_budget USD 0.005).
     S  With -StoreTest: LiteLLM keeps the full prompt and answer of streamed and non-streamed calls in its spend log,
        with the session ID from Acme's header x-litellm-session-id (row 22, and rows 23 and 25 for streamed calls).
+    L  With -AsksTest: the LiteLLM fallbacks for the two asks the AI Gateway could not do in infra/test/asks-tests.ps1.
+       L70 a LiteLLM guardrail sends every prompt and answer to the stand-in monitoring service (ca-tcf-hook) and
+       stops a call when it answers BLOCKED. L71 a model group drops from gpt-5-mini to gpt-5.4-nano once a small
+       budget on gpt-5-mini is spent, with no error to the caller (alias tc22-stepdown). Results go into
+       docs/evidence-asks.md between the asks-litellm markers.
   For C the test key gets a tiny budget override (default USD 0.02) on the gateway-scope costLimit, added with
   scripts/set-gateway-policies.ps1. -Cleanup puts the policy back exactly as the main deployment defines it.
 
@@ -27,6 +32,12 @@
                                               with an empty database), make 3 calls with Acme's header names, compare
                                               what the spend log stored with what was sent and received, write the
                                               results (about 15 minutes, a few US cents). No budget override.
+    ./infra/test/tc22-litellm.ps1 -AsksTest -Plan    what-if for the LiteLLM fallbacks, changes nothing
+    ./infra/test/tc22-litellm.ps1 -AsksTest   redeploy with the guardrail and the step-down group (LiteLLM restarts
+                                              with an empty database), run L70 and L71, write the results (about
+                                              15 minutes, a few US cents). Needs the stand-in from
+                                              ./infra/test/asks-tests.ps1 -Only hook, run first: that run gives the
+                                              stand-in a new secret, which this run reads. No budget override.
     ./infra/test/tc22-litellm.ps1 -Collect    no redeploy: run A and B again on what is deployed, read the logs,
                                               record C from the gateway's logs, write the results (about 10 minutes)
     ./infra/test/tc22-litellm.ps1 -Cleanup    remove every test piece and the test budget override
@@ -40,14 +51,22 @@ param(
   [switch] $Collect,
   [switch] $LiteLLMBudget,
   [switch] $StoreTest,
+  [switch] $AsksTest,
+  [string] $StepBudgetUsd = '0.003',
+  [int] $StepCalls = 25,
   [double] $TestBudgetUsd = 0.02,
   [int] $MaxBudgetCalls = 40
 )
 $ErrorActionPreference = 'Stop'
-if ($StoreTest -and ($Collect -or $LiteLLMBudget -or $Cleanup)) { throw '-StoreTest runs on its own (with or without -Plan).' }
+if ($StoreTest -and ($Collect -or $LiteLLMBudget -or $Cleanup -or $AsksTest)) { throw '-StoreTest runs on its own (with or without -Plan).' }
+if ($AsksTest -and ($Collect -or $LiteLLMBudget -or $Cleanup)) { throw '-AsksTest runs on its own (with or without -Plan).' }
 $repo = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $template = Join-Path $PSScriptRoot 'tc22-litellm.bicep'
 $evidence = Join-Path $repo 'docs/evidence-tc22.md'
+$asksEvidence = Join-Path $repo 'docs/evidence-asks.md'
+$stepAlias = 'tc22-stepdown'
+$hookApp = 'ca-tcf-hook'
+$blockMarker = 'TCF-BLOCK-ME'
 $api = '2026-11-01'
 $deploymentName = 'tc22-litellm'
 $alias = 'tc22-litellm'
@@ -84,7 +103,9 @@ if ($Cleanup) {
   Write-Host 'Removing the TC-22 pieces'
   $ws = "$gwId/workspaces/default"
   Remove-Arm "$ws/aliases/$alias" $api
+  Remove-Arm "$ws/aliases/$stepAlias" $api
   Remove-Arm "$ws/modelProviders/tc22-litellm/models/gpt-5-mini" $api
+  Remove-Arm "$ws/modelProviders/tc22-litellm/models/gpt-5-mini-stepdown" $api
   Remove-Arm "$ws/modelProviders/tc22-litellm" $api
   Remove-Arm "$gwId/apiKeys/$testKeyName" $api
   $t = az deployment group show -g $rg -n $deploymentName --query properties.outputs -o json 2>$null | ConvertFrom-Json
@@ -113,6 +134,19 @@ if (-not $Collect) {
 $devLitellmKey = "sk-$(New-Secret 40)"
 $budgetLitellmKey = "sk-$(New-Secret 40)"
 $paramFile = Join-Path ([IO.Path]::GetTempPath()) "tc22-$([guid]::NewGuid()).json"
+# -AsksTest: the guardrail calls the stand-in from infra/test/asks-tests.ps1. Its address and secret are read from its
+# Container App and go to Azure only in the temporary parameter file.
+$hookBase = ''; $hookSecret = ''
+if ($AsksTest) {
+  $hookId = az resource show -g $rg -n $hookApp --resource-type Microsoft.App/containerApps --query id -o tsv 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not $hookId) { throw "The stand-in $hookApp is not deployed. Run ./infra/test/asks-tests.ps1 -Only hook first." }
+  $hookFqdn = Invoke-Az resource show --ids $hookId --query properties.configuration.ingress.fqdn -o tsv
+  $hookBase = "https://$hookFqdn"
+  $hookSecrets = Invoke-Az rest --method post --url "https://management.azure.com$hookId/listSecrets?api-version=2024-03-01" -o json | ConvertFrom-Json
+  $hookSecret = "$(($hookSecrets.value | Where-Object { $_.name -eq 'hook-key' }).value)"
+  $hookSecrets = $null
+  if (-not $hookSecret) { throw "Could not read the stand-in's secret from $hookApp." }
+}
 @{
   '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
   contentVersion = '1.0.0.0'
@@ -128,6 +162,10 @@ $paramFile = Join-Path ([IO.Path]::GetTempPath()) "tc22-$([guid]::NewGuid()).jso
     postgresPassword = @{ value = (New-Secret 32) }
     gatewayBackendSecret = @{ value = (New-Secret 40) }
     storePromptsInSpendLogs = @{ value = [bool]$StoreTest }
+    asksFallbacks = @{ value = [bool]$AsksTest }
+    hookBaseUrl = @{ value = $hookBase }
+    hookKey = @{ value = $hookSecret }
+    stepBudgetUsd = @{ value = $StepBudgetUsd }
   }
 } | ConvertTo-Json -Depth 5 | Set-Content -Path $paramFile -Encoding utf8NoBOM
 
@@ -136,6 +174,8 @@ try {
     az deployment group what-if -g $rg -n $deploymentName -f $template -p "@$paramFile"
     if ($StoreTest) {
       Write-Host "`nNothing was changed. The run turns on LiteLLM's stored prompts and answers (STORE_PROMPTS_IN_SPEND_LOGS) in ca-tc22-litellm only. It adds no budget override."
+    } elseif ($AsksTest) {
+      Write-Host "`nNothing was changed. The run restarts ca-tc22-litellm with an empty database, with a guardrail that sends every prompt and answer through it to the stand-in $hookApp, and adds the step-down group (USD $StepBudgetUsd budget on gpt-5-mini, then gpt-5.4-nano) and the gateway alias $stepAlias. It adds no budget override."
     } else {
       Write-Host "`nNothing was changed. The run also adds a USD $TestBudgetUsd budget override for the '$testKeyName' key on the gateway-scope costLimit."
     }
@@ -149,7 +189,7 @@ try {
 $t = Invoke-Az deployment group show -g $rg -n $deploymentName --query properties.outputs -o json | ConvertFrom-Json
 
 # ---- Test budget for the test key only, first in the override list (first match wins) ----
-if (-not $LiteLLMBudget -and -not $StoreTest) {
+if (-not $LiteLLMBudget -and -not $StoreTest -and -not $AsksTest) {
 $pol = @($mainPolicies | ConvertFrom-Json -AsHashtable)
 $cost = $pol | Where-Object { $_.type -eq 'costLimit' } | Select-Object -First 1
 $cost['overrides'] = @(@{ apiKeyResourceId = $t.testKeyId.value; amount = $TestBudgetUsd }) + @($cost['overrides'] | Where-Object { $_ })
@@ -171,20 +211,23 @@ $session = "tc22-$(Get-Date -Format 'yyyyMMddHHmmss')"
 $tags = @{ 'x-session-id' = $session; 'x-client-engagement' = 'tailspin'; 'x-purpose' = 'build'; 'x-tool' = 'codex' }
 
 # A call that times out or can't connect comes back as status 0 instead of stopping the script.
-function Send-Call([hashtable] $headers, [string] $prompt = 'Say hello in five words.', [int] $maxTokens = 400) {
-  $body = @{ model = $alias; messages = @(@{ role = 'user'; content = $prompt }); max_completion_tokens = $maxTokens } | ConvertTo-Json -Depth 5
+function Send-Call([hashtable] $headers, [string] $prompt = 'Say hello in five words.', [int] $maxTokens = 400, [string] $model = $alias) {
+  $body = @{ model = $model; messages = @(@{ role = 'user'; content = $prompt }); max_completion_tokens = $maxTokens } | ConvertTo-Json -Depth 5
   try {
     $r = Invoke-WebRequest -Method Post -Uri $url -Headers $headers -ContentType 'application/json' -Body $body -SkipHttpErrorCheck -TimeoutSec 120
   } catch {
     $why = if ($_.Exception.Message -match 'Timeout|canceled') { 'timeout after 120 s' } else { 'no response' }
-    return [pscustomobject]@{ Status = 0; Detail = $why }
+    return [pscustomobject]@{ Status = 0; Detail = $why; Served = '' }
   }
   $text = "$($r.Content)"
   # Keep only the error code or message, never echo headers.
   $code = if ($text -match '"code"\s*:\s*"([^"]+)"') { $Matches[1] } elseif ($text -match '"message"\s*:\s*"([^"]{0,120})') { $Matches[1] } else { '' }
   if ($text -match '"type"\s*:\s*"([^"]+)"') { $code = "$code $($Matches[1])".Trim() }
   if ($text -match '(?i)budget') { $code = "$code (budget)".Trim() }
-  [pscustomobject]@{ Status = [int]$r.StatusCode; Detail = $code }
+  if ([int]$r.StatusCode -ne 200 -and $text -match '(?i)guardrail|standin_policy') { $code = "$code (guardrail)".Trim() }
+  # The model that answered (with -AsksTest LiteLLM returns the served model, not the group name).
+  $served = if ([int]$r.StatusCode -eq 200 -and $text -match '"model"\s*:\s*"([^"]+)"') { $Matches[1] } else { '' }
+  [pscustomobject]@{ Status = [int]$r.StatusCode; Detail = $code; Served = $served }
 }
 # LiteLLM reads x-litellm-api-key like an Authorization header: the value must be "Bearer <key>".
 # On a timeout, show whether LiteLLM's containers are restarting (a restart drops calls in flight).
@@ -209,7 +252,7 @@ for ($i = 1; $i -le 60; $i++) {
   if ($ready.Status -eq 0) { Show-Replicas }
   Start-Sleep -Seconds 20
 }
-if ($ready.Status -ne 200) { throw "LiteLLM never answered 200 through the gateway (last: $($ready.Status) $($ready.Detail)). Check the ca-tc22-litellm container logs." }
+if ($ready.Status -ne 200) { throw "LiteLLM never answered 200 through the gateway (last: $($ready.Status) $($ready.Detail)). Check the ca-tc22-litellm container logs.$(if ($AsksTest) { " With -AsksTest every call also goes to the stand-in $hookApp, and LiteLLM refuses the call if it can't reach it." })" }
 
 $wsId = Invoke-Az monitor log-analytics workspace show -g $rg -n $o.workspaceName.value --query customerId -o tsv
 # Log Analytics query API through az rest, so no CLI extension is needed. Returns one object per row.
@@ -311,6 +354,93 @@ union isfuzzy=true ContainerAppConsoleLogs_CL, ContainerAppConsoleLogs
   Set-Content -Path $evidence -Value ($before + "`n" + ($lines -join "`n") + "`n" + $after) -NoNewline -Encoding utf8NoBOM
   $lines | Select-Object -Skip 2 | ForEach-Object { Write-Host $_ }
   Write-Host "Results written to docs/evidence-tc22.md (Stored prompts and answers). LiteLLM keeps storing prompts until the next run without -StoreTest or -Cleanup."
+  return
+}
+
+if ($AsksTest) {
+  # ---- L70 and L71: the LiteLLM fallbacks for the asks the gateway could not do (docs/evidence-asks.md) ----
+  function New-Nonce { 'tcf-' + (-join (1..8 | ForEach-Object { '{0:x}' -f [System.Security.Cryptography.RandomNumberGenerator]::GetInt32(16) })) }
+  $rows = [System.Collections.Generic.List[string]]::new()
+  function Add-Row([string] $id, [string] $case, [string] $expect, [string] $got) {
+    $rows.Add("| $id | $case | $expect | $(($got -replace '[|\r\n]', ' ').Trim()) |")
+    Write-Host "  $id $case -> $got"
+  }
+  $runEpoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 5
+
+  # L70: the guardrail. An ordinary call passes; a call with the block marker is stopped by the stand-in's answer.
+  Write-Host 'L70: LiteLLM guardrail to the stand-in monitoring service'
+  $n1 = New-Nonce; $n2 = New-Nonce
+  $ok = Send-Call $valid "Repeat this code exactly, then write one sentence about code review: $n1" 400
+  Add-Row 'L70' 'Ordinary call on tc22-litellm' '200' "$($ok.Status) $($ok.Detail)"
+  $blk = Send-Call $valid "Reply with one word. $n2 $blockMarker" 400
+  Add-Row 'L70' "Call with the block marker $blockMarker" 'refused by the guardrail (400)' "$($blk.Status) $($blk.Detail)"
+
+  # The stand-in logs one "aghook {json}" line per check: the point is litellm_request (before the call) or
+  # litellm_response (on the answer). Read from the container log and from Log Analytics, which lags a few minutes.
+  $hookQ = "union isfuzzy=true ContainerAppConsoleLogs_CL, ContainerAppConsoleLogs | where TimeGenerated > ago(6h) | extend Line = coalesce(tostring(column_ifexists('Log_s', '')), tostring(column_ifexists('Log', ''))) | where Line has 'aghook ' | project Line"
+  function Get-HookLines {
+    az extension add -n containerapp --upgrade --only-show-errors --yes 2>$null | Out-Null
+    $lines = @(az containerapp logs show -n $hookApp -g $rg --container hook --type console --tail 500 --format text 2>$null)
+    $lines += @(Get-Rows $hookQ | ForEach-Object { $_.Line })
+    $seen = @{}
+    @($lines | ForEach-Object { if ("$_" -match 'aghook (\{.*\})') { $Matches[1] } } | Where-Object { if ($seen[$_]) { $false } else { $seen[$_] = $true; $true } } |
+      ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_.t -ge $runEpoch -and "$($_.point)" -like 'litellm_*' })
+  }
+  Write-Host 'Reading the stand-in log (up to 5 minutes)'
+  $hook = @()
+  for ($i = 1; $i -le 10; $i++) {
+    $hook = @(Get-HookLines)
+    if (@($hook | Where-Object { @($_.runs) -contains $n2 }).Count -gt 0 -and @($hook | Where-Object { @($_.runs) -contains $n1 }).Count -gt 0) { break }
+    Start-Sleep -Seconds 30
+  }
+  $req1 = @($hook | Where-Object { $_.point -eq 'litellm_request' -and @($_.runs) -contains $n1 })
+  $req2 = @($hook | Where-Object { $_.point -eq 'litellm_request' -and @($_.runs) -contains $n2 })
+  $resp = @($hook | Where-Object { $_.point -eq 'litellm_response' })
+  $rejected = @($hook | Where-Object { $_.auth -eq 'rejected' })
+  Add-Row 'L70' 'Stand-in log: the ordinary prompt checked before the call' 'one line, allow' $(if ($req1) { "$($req1.Count) line(s), decision $($req1[0].decision), auth $($req1[0].auth)" } else { 'not found in the log' })
+  Add-Row 'L70' 'Stand-in log: the marked prompt checked before the call' 'one line, deny' $(if ($req2) { "$($req2.Count) line(s), decision $($req2[0].decision), auth $($req2[0].auth)" } else { 'not found in the log' })
+  Add-Row 'L70' 'Stand-in log: answers checked after the call (this run)' 'one or more lines' $(if ($resp) { "$($resp.Count) line(s)$(if (@($resp | Where-Object { @($_.runs) -contains $n1 })) { ', including the ordinary call''s answer' })" } else { 'none found in the log' })
+  $seen70 = [bool]($req1 -and $req2 -and $req2[0].decision -eq 'deny')
+  # Refused by the guardrail: a 4xx that names the guardrail, or the stand-in's deny in its log.
+  $passed70 = $ok.Status -eq 200 -and $blk.Status -ge 400 -and $blk.Status -lt 500 -and ($blk.Detail -like '*guardrail*' -or $seen70)
+
+  # L71: the step-down group. The first calls are served by gpt-5-mini; once its small budget is spent, LiteLLM
+  # serves the same alias from gpt-5.4-nano with no error.
+  Write-Host "L71: cheaper model when the budget on gpt-5-mini is spent (alias $stepAlias, budget USD $StepBudgetUsd)"
+  $first = ''; $then = ''; $switchAt = 0; $errors = @(); $served = [System.Collections.Generic.List[string]]::new()
+  $made = 0
+  for ($i = 1; $i -le $StepCalls; $i++) {
+    $made = $i
+    $c = Send-Call $valid 'Write about 200 words on why code review matters.' 800 $stepAlias
+    if ($c.Status -ne 200) { $errors += "call $($i): $($c.Status) $($c.Detail)"; if ($errors.Count -ge 3) { break }; continue }
+    $served.Add($c.Served)
+    if (-not $first) { $first = $c.Served }
+    if ($first -like '*mini*' -and $c.Served -like '*nano*') { $then = $c.Served; $switchAt = $i; break }
+  }
+  $after = if ($switchAt) { Send-Call $valid 'Say ready.' 300 $stepAlias } else { $null }
+  $calls71 = $made
+  Add-Row 'L71' "$stepAlias until the gpt-5-mini budget is spent" 'served by gpt-5-mini, then gpt-5.4-nano, no error' ("$calls71 calls; first served by $(if ($first) { $first } else { 'none' }); " + $(if ($switchAt) { "from call $switchAt served by $then" } else { "no switch within $StepCalls calls" }) + $(if ($errors) { "; errors: $($errors -join ', ')" } else { '; no errors' }))
+  if ($after) { Add-Row 'L71' 'Next call on the same alias' 'still gpt-5.4-nano' "$($after.Status), served by $($after.Served)" }
+  $passed71 = [bool]($switchAt -and -not $errors -and $after -and $after.Status -eq 200 -and $after.Served -like '*nano*')
+
+  $out = [System.Collections.Generic.List[string]]::new()
+  $out.Add("Run with ``tc22-litellm.ps1 -AsksTest`` on $((Get-Date).ToUniversalTime().ToString('d MMM yyyy HH:mm')) UTC in ``aigw-$EnvName``. LiteLLM v1.114.2 behind the gateway's custom-provider route, guardrail ``standin-monitor`` (generic guardrail API, before and after each call, refuse if the stand-in can't be reached), step-down group with a USD $StepBudgetUsd budget on gpt-5-mini.")
+  $out.Add('')
+  $out.Add('| Test | Case | Expected | Got |')
+  $out.Add('|---|---|---|---|')
+  $rows | ForEach-Object { $out.Add($_) }
+  $out.Add('')
+  $out.Add("- **Hook on model calls, LiteLLM fallback (L70):** $(if ($passed70 -and $seen70) { 'Works on LiteLLM. The stand-in saw each prompt before the call and decided; the marked call was refused.' } elseif ($passed70) { 'Works on LiteLLM by behaviour: the ordinary call passed and the marked call was refused by the guardrail. The stand-in log lines were not read back in this run.' } else { 'Not shown. See the rows above.' })")
+  if ($rejected) { $out.Add("  The stand-in refused $($rejected.Count) call(s) for a wrong or missing secret.") }
+  $out.Add("- **Cheaper model when the budget runs out, LiteLLM fallback (L71):** $(if ($passed71) { "Works on LiteLLM. The alias moved from $first to $then with no error to the caller." } else { 'Not shown. See the rows above.' })")
+  $out.Add("- The guardrail and the step-down group stay on ca-tc22-litellm until the next run without -AsksTest, or -Cleanup.")
+  $doc = Get-Content -Raw -Path $asksEvidence
+  $start = '<!-- asks-litellm:start -->'; $end = '<!-- asks-litellm:end -->'
+  $before = $doc.Substring(0, $doc.IndexOf($start) + $start.Length)
+  $rest = $doc.Substring($doc.IndexOf($end))
+  Set-Content -Path $asksEvidence -Value ($before + "`n" + ($out -join "`n") + "`n" + $rest) -NoNewline -Encoding utf8NoBOM
+  $out | Select-Object -Skip 2 | ForEach-Object { Write-Host $_ }
+  Write-Host 'Results written to docs/evidence-asks.md (LiteLLM fallbacks).'
   return
 }
 
