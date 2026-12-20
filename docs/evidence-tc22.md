@@ -108,7 +108,13 @@ session ID or tags. This test checks whether LiteLLM, already behind the gateway
   override. Storing stays on until the next run without `-StoreTest`, or `-Cleanup`.
 
 <!-- store:start -->
-Not run yet.
+Run with -StoreTest on 20 Dec 2026 03:09 UTC in `aigw-nonprod`. LiteLLM setting `store_prompts_in_spend_logs` on, stored text limit raised to 1,000,000 characters. Session `tc22-store-20261219190818` sent in `x-litellm-session-id`; tags in `x-litellm-tags`. Spend log rows found for the session: 3 of 3.
+
+| Id | Case | Status | Prompt sent / stored (characters) | Answer received / stored (characters) | Session ID stored | Cut by LiteLLM | Stored answer starts |
+|---|---|---|---|---|---|---|---|
+| S1 | Chat, not streamed, short prompt | 200 | 61 / 61 | 266 / 266 | yes | no | Code review catches bugs, security issues, and design proble |
+| S2 | Chat, streamed, short prompt | 200 | 59 / 59 | 273 / 273 | yes | no | Unit tests matter because they catch bugs early and make it  |
+| S3 | Chat, streamed, prompt over 2,048 characters, long answer | 200 | 2376 / 2376 | 2991 / 2991 | yes | no | The repeated guidance can be condensed to three clear, inter |
 <!-- store:end -->
 
 ## Limits
