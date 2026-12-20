@@ -23,6 +23,20 @@ developer or agent ──key──▶ Azure AI Gateway ──managed identity, p
 
 What it does not cover yet, and why, is in [docs/requirements-coverage.md](docs/requirements-coverage.md).
 
+## Why LiteLLM can stay behind the gateway
+
+Acme runs LiteLLM in front of Foundry today. Their requirements document puts the gateway at the edge (§4, §5.8) and
+asks whether "LiteLLM-behind-APIM [is] a supportable interim" (§6). It does not say LiteLLM goes away. Their §4 lists
+what LiteLLM does that the gateway doesn't, today:
+
+- per-person dollar budgets across vendors and modalities with a hard stop (row 18)
+- three inbound protocols passed through natively, including Anthropic Messages (row 1)
+- full-body prompt storage with a trace UI for non-engineers (rows 22, 28)
+- same-day support for new model parameters (row 40)
+
+Rows 23 and 25 add the session ID and tags on every call, which LiteLLM stores today. The lab showed the gateway
+doesn't record them ([TC-20](docs/evidence-tc20.md)), but LiteLLM behind it still does ([TC-22](docs/evidence-tc22.md)).
+
 ## Budgets: what stops a developer's spend
 
 Which part enforces the dollar budget depends on the route a call takes.
