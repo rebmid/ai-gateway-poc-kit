@@ -382,8 +382,17 @@ if ($AsksTest) {
   $hookQ = "union isfuzzy=true ContainerAppConsoleLogs_CL, ContainerAppConsoleLogs | where TimeGenerated > ago(6h) | extend Line = coalesce(tostring(column_ifexists('Log_s', '')), tostring(column_ifexists('Log', ''))) | where Line has 'aghook ' | project Line"
   function Get-HookLines {
     az extension add -n containerapp --upgrade --only-show-errors --yes 2>$null | Out-Null
-    $lines = @(az containerapp logs show -n $hookApp -g $rg --container hook --type console --tail 500 --format text 2>$null)
-    $lines += @(Get-Rows $hookQ | ForEach-Object { $_.Line })
+    # --tail accepts 0 to 300 only; a larger value fails.
+    $errFile = Join-Path ([IO.Path]::GetTempPath()) "tc22-err-$([guid]::NewGuid()).txt"
+    $lines = @(az containerapp logs show -n $hookApp -g $rg --container hook --type console --tail 300 --format text 2>$errFile)
+    $failed = $LASTEXITCODE -ne 0
+    $why = ("$(Get-Content -Raw $errFile -ErrorAction SilentlyContinue)" -replace 'https?://\S+', '<url>' -replace '/subscriptions/\S+', '<resource>' -replace '[|\r\n]+', ' ').Trim()
+    if ($why.Length -gt 160) { $why = $why.Substring(0, 160) }
+    $script:hookContainer = if ($failed) { "failed: $why" } else { "$(@($lines | Where-Object { "$_" -match 'aghook ' }).Count) stand-in lines" }
+    Remove-Item -Path $errFile -ErrorAction SilentlyContinue
+    $ws = @(Get-Rows $hookQ | ForEach-Object { $_.Line })
+    $script:hookWorkspace = "$($ws.Count) stand-in lines (last 6 hours)"
+    $lines += $ws
     $seen = @{}
     @($lines | ForEach-Object { if ("$_" -match 'aghook (\{.*\})') { $Matches[1] } } | Where-Object { if ($seen[$_]) { $false } else { $seen[$_] = $true; $true } } |
       ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_.t -ge $runEpoch -and "$($_.point)" -like 'litellm_*' })
@@ -404,6 +413,7 @@ if ($AsksTest) {
   Add-Row 'L70' 'Stand-in log: answers checked after the call (this run)' 'one or more lines' $(if ($resp) { "$($resp.Count) line(s)$(if (@($resp | Where-Object { @($_.runs) -contains $n1 })) { ', including the ordinary call''s answer' })" } else { 'none found in the log' })
   $seen70 = [bool]($req1 -and $req2 -and $req2[0].decision -eq 'deny')
   # Refused by the guardrail: a 4xx that names the guardrail, or the stand-in's deny in its log.
+  Add-Row 'L70' 'Where the stand-in log was read' 'lines from either source' "container log: $script:hookContainer; Log Analytics: $script:hookWorkspace"
   $passed70 = $ok.Status -eq 200 -and $blk.Status -ge 400 -and $blk.Status -lt 500 -and ($blk.Detail -like '*guardrail*' -or $seen70)
 
   # L71: the step-down group. The first calls are served by gpt-5-mini; once its small budget is spent, LiteLLM

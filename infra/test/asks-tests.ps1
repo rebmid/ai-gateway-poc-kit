@@ -308,16 +308,22 @@ Write-Host 'Waiting a minute for the gateway to load the new pieces'
 Start-Sleep -Seconds 60
 
 # ---- Stand-in log lines ----
+# Two sources: the running replica's console log, and Log Analytics (a few minutes behind). Each source's outcome is
+# kept in $hookRead and written to the results, so a run that reads nothing says why.
+$hookRead = @{ Container = 'not read'; Workspace = 'not read' }
 function Get-HookLines {
-  # az containerapp logs needs the containerapp extension; without it the call fails quietly and returns nothing.
+  $errFile = Join-Path ([IO.Path]::GetTempPath()) "asks-err-$(New-Hex 8).txt"
+  # az containerapp logs needs the containerapp extension, and accepts --tail 0 to 300 only.
   az extension add -n containerapp --upgrade --only-show-errors --yes 2>$null | Out-Null
-  $lines = @(az containerapp logs show -n $hookApp -g $rg --container hook --type console --tail 500 --format text 2>$null)
+  $lines = @(az containerapp logs show -n $hookApp -g $rg --container hook --type console --tail 300 --format text 2>$errFile)
+  $hookRead.Container = if ($LASTEXITCODE -ne 0) { "failed: $(Protect-Text "$(Get-Content -Raw $errFile -ErrorAction SilentlyContinue)" 160)" } else { "$(@($lines | Where-Object { "$_" -match 'aghook ' }).Count) stand-in lines" }
   $wsId = Invoke-Az monitor log-analytics workspace show -g $rg -n $wsName --query customerId -o tsv
   $q = "union isfuzzy=true ContainerAppConsoleLogs_CL, ContainerAppConsoleLogs | where TimeGenerated > ago(6h) | extend Line = coalesce(tostring(column_ifexists('Log_s', '')), tostring(column_ifexists('Log', ''))) | where Line has 'aghook ' | project Line"
   $f = Join-Path ([IO.Path]::GetTempPath()) "asks-q-$(New-Hex 8).json"
   @{ query = $q } | ConvertTo-Json -Compress | Set-Content -Path $f -Encoding utf8NoBOM
-  $r = az rest --method post --url "https://api.loganalytics.io/v1/workspaces/$wsId/query" --resource 'https://api.loganalytics.io' --body "@$f" -o json 2>$null | ConvertFrom-Json
-  Remove-Item -Path $f -ErrorAction SilentlyContinue
+  $r = az rest --method post --url "https://api.loganalytics.io/v1/workspaces/$wsId/query" --resource 'https://api.loganalytics.io' --body "@$f" -o json 2>$errFile | ConvertFrom-Json
+  $hookRead.Workspace = if ($LASTEXITCODE -ne 0) { "failed: $(Protect-Text "$(Get-Content -Raw $errFile -ErrorAction SilentlyContinue)" 160)" } elseif ($r) { "$(@($r.tables[0].rows).Count) stand-in lines (last 6 hours)" } else { 'no answer' }
+  Remove-Item -Path $f, $errFile -ErrorAction SilentlyContinue
   if ($r) { $lines += @($r.tables[0].rows | ForEach-Object { $_[0] }) }
   $seen = @{}
   @($lines | ForEach-Object { if ("$_" -match 'aghook (\{.*\})') { $Matches[1] } } | Where-Object { if ($seen[$_]) { $false } else { $seen[$_] = $true; $true } } |
@@ -398,6 +404,7 @@ foreach ($hc in $hookCalls) {
   if ($hc.Id -like 'TC-70*' -and $l1 -and -not $hookShape) { $hookShape = "fields the gateway sends on a model call: $((@($l1)[0].keys) -join ', ')" }
 }
 Add-Row 'TC-70' 'stand-in log lines read back for this run' 'some' "$($hookLines.Count)"
+Add-Row 'TC-70' 'where the stand-in log was read' 'lines from either source' "container log: $($hookRead.Container); Log Analytics: $($hookRead.Workspace)"
 $rejected = @($hookLines | Where-Object { $_.auth -eq 'rejected' }).Count
 if ($rejected) { Add-Row 'TC-70' 'stand-in calls with a wrong or missing secret' '0' "$rejected" }
 $postNoMarker = @($hookLines | Where-Object { "$($_.point)" -match 'post_model' }).Count
