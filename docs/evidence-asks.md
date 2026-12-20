@@ -158,5 +158,20 @@ Run with `./infra/test/tc22-litellm.ps1 -AsksTest -Plan` (what-if only), then `.
 stand-in's address and secret from it. LiteLLM restarts with an empty database.
 
 <!-- asks-litellm:start -->
-Not run yet.
+Run with `tc22-litellm.ps1 -AsksTest` on 20 Dec 2026 16:14 UTC in `aigw-nonprod`. LiteLLM v1.114.2 behind the gateway's custom-provider route, guardrail `standin-monitor` (generic guardrail API, before and after each call, refuse if the stand-in can't be reached), step-down group with a USD 0.003 budget on gpt-5-mini.
+
+| Test | Case | Expected | Got |
+|---|---|---|---|
+| L70 | Ordinary call on tc22-litellm | 200 | 200 |
+| L70 | Call with the block marker TCF-BLOCK-ME | refused by the guardrail (400) | 400 400 invalid_request_error (guardrail) |
+| L70 | Stand-in log: the ordinary prompt checked before the call | one line, allow | 1 line(s), decision allow, auth key |
+| L70 | Stand-in log: the marked prompt checked before the call | one line, deny | 1 line(s), decision deny, auth key |
+| L70 | Stand-in log: answers checked after the call (this run) | one or more lines | none found in the log |
+| L70 | Where the stand-in log was read | lines from either source | container log: 4 stand-in lines; Log Analytics: 0 stand-in lines (last 6 hours) |
+| L71 | tc22-stepdown until the gpt-5-mini budget is spent | served by gpt-5-mini, then gpt-5.4-nano, no error | 4 calls; first served by gpt-5-mini-2025-08-07; from call 4 served by gpt-5.4-nano-2026-03-17; no errors |
+| L71 | Next call on the same alias | still gpt-5.4-nano | 200, served by gpt-5.4-nano-2026-03-17 |
+
+- **Hook on model calls, LiteLLM fallback (L70):** Works on LiteLLM. The stand-in saw each prompt before the call and decided; the marked call was refused.
+- **Cheaper model when the budget runs out, LiteLLM fallback (L71):** Works on LiteLLM. The alias moved from gpt-5-mini-2025-08-07 to gpt-5.4-nano-2026-03-17 with no error to the caller.
+- The guardrail and the step-down group stay on ca-tc22-litellm until the next run without -AsksTest, or -Cleanup.
 <!-- asks-litellm:end -->
