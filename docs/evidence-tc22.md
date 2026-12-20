@@ -38,6 +38,7 @@ Template: [`infra/test/tc22-litellm.bicep`](../infra/test/tc22-litellm.bicep). R
 | B2 | Gateway key + a made-up LiteLLM key | 401 from LiteLLM |
 | B3 | LiteLLM key, no gateway key | 401 from the gateway |
 | C1 | Keep calling with a USD 0.02 gateway budget on the test key | 403 `LlmCostQuotaExceeded` from the gateway |
+| C2 | Keep calling with a second LiteLLM key that has a LiteLLM `max_budget` of USD 0.005 (`-LiteLLMBudget`) | Refused by LiteLLM once the key's spend passes its budget (LiteLLM 1.114.2 answers 422 `budget_exceeded`) |
 
 If C1 runs out of calls with no stop, the gateway doesn't price calls to a custom provider, and the budget has to
 come from LiteLLM's own per-key budgets for this route.

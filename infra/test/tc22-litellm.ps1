@@ -7,7 +7,9 @@
     A  A developer's own LiteLLM key (header x-litellm-api-key) works, and LiteLLM's spend log records that developer,
        the session ID and the client tags (x-session-id, x-client-engagement, x-purpose, x-tool).
     B  A missing or made-up LiteLLM key is refused by LiteLLM, and a call without a gateway key is refused by the gateway.
-    C  The gateway's own per-developer USD budget still stops the caller (403 LlmCostQuotaExceeded).
+    C1 The gateway's own per-developer USD budget still stops the caller (403 LlmCostQuotaExceeded).
+       Finding from the first run: it doesn't, because the gateway puts no cost on custom-provider calls.
+    C2 LiteLLM's own per-key budget stops a developer on this route (a second LiteLLM key, max_budget USD 0.005).
   For C the test key gets a tiny budget override (default USD 0.02) on the gateway-scope costLimit, added with
   scripts/set-gateway-policies.ps1. -Cleanup puts the policy back exactly as the main deployment defines it.
 
@@ -16,6 +18,8 @@
   Order:
     ./infra/test/tc22-litellm.ps1 -Plan       what-if only, changes nothing
     ./infra/test/tc22-litellm.ps1             deploy, run A, B and C, write the results (about 15 to 25 minutes)
+    ./infra/test/tc22-litellm.ps1 -LiteLLMBudget   redeploy (LiteLLM restarts with an empty database), run A, B and C2,
+                                                   skip C1; write the results (about 15 minutes)
     ./infra/test/tc22-litellm.ps1 -Collect    no redeploy: run A and B again on what is deployed, read the logs,
                                               record C from the gateway's logs, write the results (about 10 minutes)
     ./infra/test/tc22-litellm.ps1 -Cleanup    remove every test piece and the test budget override
@@ -27,6 +31,7 @@ param(
   [switch] $Plan,
   [switch] $Cleanup,
   [switch] $Collect,
+  [switch] $LiteLLMBudget,
   [double] $TestBudgetUsd = 0.02,
   [int] $MaxBudgetCalls = 40
 )
@@ -97,6 +102,7 @@ if ($Cleanup) {
 if (-not $Collect) {
 # ---- Parameters. Secrets are new on every run, go to Azure in a temporary file, and are never printed. ----
 $devLitellmKey = "sk-$(New-Secret 40)"
+$budgetLitellmKey = "sk-$(New-Secret 40)"
 $paramFile = Join-Path ([IO.Path]::GetTempPath()) "tc22-$([guid]::NewGuid()).json"
 @{
   '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'
@@ -109,6 +115,7 @@ $paramFile = Join-Path ([IO.Path]::GetTempPath()) "tc22-$([guid]::NewGuid()).jso
     testKeyName = @{ value = $testKeyName }
     litellmMasterKey = @{ value = "sk-$(New-Secret 40)" }
     developerLitellmKey = @{ value = $devLitellmKey }
+    budgetLitellmKey = @{ value = $budgetLitellmKey }
     postgresPassword = @{ value = (New-Secret 32) }
     gatewayBackendSecret = @{ value = (New-Secret 40) }
   }
@@ -128,10 +135,12 @@ try {
 $t = Invoke-Az deployment group show -g $rg -n $deploymentName --query properties.outputs -o json | ConvertFrom-Json
 
 # ---- Test budget for the test key only, first in the override list (first match wins) ----
+if (-not $LiteLLMBudget) {
 $pol = @($mainPolicies | ConvertFrom-Json -AsHashtable)
 $cost = $pol | Where-Object { $_.type -eq 'costLimit' } | Select-Object -First 1
 $cost['overrides'] = @(@{ apiKeyResourceId = $t.testKeyId.value; amount = $TestBudgetUsd }) + @($cost['overrides'] | Where-Object { $_ })
 & $setPolicies -ResourceGroup $rg -GatewayName $gw -PoliciesJson (ConvertTo-Json -InputObject $pol -Depth 10 -Compress)
+}
 } else {
   # -Collect: use what is deployed. The developer's LiteLLM key is read back from the Container App's secrets.
   $t = Invoke-Az deployment group show -g $rg -n $deploymentName --query properties.outputs -o json | ConvertFrom-Json
@@ -159,6 +168,8 @@ function Send-Call([hashtable] $headers, [string] $prompt = 'Say hello in five w
   $text = "$($r.Content)"
   # Keep only the error code or message, never echo headers.
   $code = if ($text -match '"code"\s*:\s*"([^"]+)"') { $Matches[1] } elseif ($text -match '"message"\s*:\s*"([^"]{0,120})') { $Matches[1] } else { '' }
+  if ($text -match '"type"\s*:\s*"([^"]+)"') { $code = "$code $($Matches[1])".Trim() }
+  if ($text -match '(?i)budget') { $code = "$code (budget)".Trim() }
   [pscustomobject]@{ Status = [int]$r.StatusCode; Detail = $code }
 }
 # LiteLLM reads x-litellm-api-key like an Authorization header: the value must be "Bearer <key>".
@@ -197,7 +208,7 @@ Add-Result 'B2' 'Gateway key + made-up LiteLLM key' '401 from LiteLLM' (Send-Cal
 Add-Result 'B3' 'Valid LiteLLM key, no gateway key' '401 from the gateway' (Send-Call (@{ 'x-litellm-api-key' = "Bearer $devLitellmKey" } + $tags))
 
 $stop = $null; $n = 0
-if (-not $Collect) {
+if (-not $Collect -and -not $LiteLLMBudget) {
 Write-Host "Spending the USD $TestBudgetUsd test budget"
 for ($n = 1; $n -le $MaxBudgetCalls; $n++) {
   $c = Send-Call $valid 'Write about 300 words on why unit tests matter.' 1500
@@ -205,9 +216,25 @@ for ($n = 1; $n -le $MaxBudgetCalls; $n++) {
   if ($c.Status -ne 200) { $stop = $c; break }
 }
 }
-if ($Collect) { }
+if ($Collect -or $LiteLLMBudget) { }
 elseif ($stop) { Add-Result 'C1' "Keep calling until the budget stops the key (stopped after $($n - 1) successful calls)" '403 LlmCostQuotaExceeded' $stop }
 else { Add-Result 'C1' "Keep calling until the budget stops the key ($MaxBudgetCalls calls, no stop)" '403 LlmCostQuotaExceeded' ([pscustomobject]@{ Status = 200; Detail = 'no stop' }) }
+
+# ---- C2: LiteLLM's own budget on the second key (registered with max_budget by the ops sidecar) ----
+if (-not $Collect) {
+  Write-Host 'Spending the LiteLLM test budget on the dev-budget-test key (USD 0.005)'
+  $budgetHeaders = @{ Authorization = "Bearer $gwKey"; 'x-litellm-api-key' = "Bearer $budgetLitellmKey" } + $tags
+  $stop2 = $null; $ok2 = 0
+  for ($m = 1; $m -le $MaxBudgetCalls; $m++) {
+    $c = Send-Call $budgetHeaders 'Write about 300 words on why unit tests matter.' 1500
+    if ($c.Status -eq 0) { continue }
+    if ($c.Status -ne 200) { $stop2 = $c; break }
+    $ok2++
+    Start-Sleep -Seconds 3   # LiteLLM updates the key's spend just after each call
+  }
+  if ($stop2) { Add-Result 'C2' "LiteLLM key with max_budget USD 0.005: keep calling (stopped after $ok2 successful calls)" 'refused by LiteLLM (budget exceeded)' $stop2 }
+  else { Add-Result 'C2' "LiteLLM key with max_budget USD 0.005 ($MaxBudgetCalls calls, no stop)" 'refused by LiteLLM (budget exceeded)' ([pscustomobject]@{ Status = 200; Detail = 'no stop' }) }
+}
 
 # ---- Logs: LiteLLM spend rows (container log) and the gateway's own cost rows ----
 $wsId = Invoke-Az monitor log-analytics workspace show -g $rg -n $o.workspaceName.value --query customerId -o tsv
@@ -267,13 +294,13 @@ if ($spend.Count -eq 0) {
 # C1 from the gateway's own logs: does it put a cost on calls to the custom provider?
 $g = $gwRows | Select-Object -First 1
 $costNote = if ($g) { "$($g.Calls) calls to $alias in the gateway logs, $($g.WithCost) with a cost; price_missing: $($g.PriceMissing)" } else { 'no gateway log rows found' }
-if ($Collect) {
-  Add-Result 'C1' 'Budget stop (not re-run: the first run made 40 calls with no stop)' '403 LlmCostQuotaExceeded' ([pscustomobject]@{ Status = 'no stop'; Detail = "($costNote)" })
-} else { $results[-1].Detail = "$($results[-1].Detail) ($costNote)" }
+if ($Collect -or $LiteLLMBudget) {
+  Add-Result 'C1' 'Gateway budget stop (not re-run: the first run made 40 calls with no stop)' '403 LlmCostQuotaExceeded' ([pscustomobject]@{ Status = 'no stop'; Detail = "($costNote)" })
+} else { $c1 = $results | Where-Object Id -eq 'C1'; if ($c1) { $c1.Detail = "$($c1.Detail) ($costNote)" } }
 
 # ---- Write the results into docs/evidence-tc22.md ----
 $lines = [System.Collections.Generic.List[string]]::new()
-$mode = if ($Collect) { 'Collected with -Collect (A and B re-run on the deployed test, no redeploy)' } else { 'Full run' }
+$mode = if ($Collect) { 'Collected with -Collect (A and B re-run on the deployed test, no redeploy)' } elseif ($LiteLLMBudget) { 'Run with -LiteLLMBudget (A, B and C2; C1 not re-run)' } else { 'Full run' }
 $lines.Add("$mode on $((Get-Date).ToUniversalTime().ToString('d MMM yyyy HH:mm')) UTC in ``aigw-$EnvName``. Session ``$session``. Test budget USD $TestBudgetUsd on ``$testKeyName``.")
 $lines.Add(''); $lines.Add('| Id | Case | Expected | Got |'); $lines.Add('|---|---|---|---|')
 foreach ($r in $results) { $lines.Add("| $($r.Id) | $($r.Case) | $($r.Expected) | $($r.Status) $($r.Detail) |") }

@@ -51,6 +51,13 @@ param litellmMasterKey string
 param developerLitellmKey string
 
 @secure()
+@description('A second LiteLLM key with a tiny LiteLLM budget, to test LiteLLM\'s own budget stop (case C2).')
+param budgetLitellmKey string
+
+@description('LiteLLM max_budget in USD for budgetLitellmKey.')
+param litellmTestBudgetUsd string = '0.005'
+
+@secure()
 param postgresPassword string
 
 @secure()
@@ -165,6 +172,11 @@ if wget -q -O /dev/null --header "Authorization: Bearer $LITELLM_MASTER_KEY" --h
 then echo "tc22-seed developer key registered for dev-example-two"
 else echo "tc22-seed key registration failed or the key already exists"
 fi
+body2="{\"key\":\"$BUDGET_LITELLM_KEY\",\"key_alias\":\"dev-budget-test\",\"user_id\":\"dev-budget-test\",\"max_budget\":$BUDGET_USD,\"metadata\":{\"team\":\"test\"}}"
+if wget -q -O /dev/null --header "Authorization: Bearer $LITELLM_MASTER_KEY" --header "Content-Type: application/json" --post-data "$body2" http://localhost:4000/key/generate
+then echo "tc22-seed budget test key registered for dev-budget-test, max_budget $BUDGET_USD USD"
+else echo "tc22-seed budget key registration failed or the key already exists"
+fi
 last=$(date -u '+%Y-%m-%d %H:%M:%S')
 while true; do
   sleep 20
@@ -195,6 +207,7 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
     secrets: [
       { name: 'litellm-master-key', value: litellmMasterKey }
       { name: 'dev-litellm-key', value: developerLitellmKey }
+      { name: 'budget-litellm-key', value: budgetLitellmKey }
       { name: 'postgres-password', value: postgresPassword }
       { name: 'database-url', value: 'postgresql://litellm:${postgresPassword}@localhost:5432/litellm' }
       { name: 'litellm-config', value: replace(replace(litellmConfig, '\r', ''), 'FOUNDRY_ENDPOINT', foundryEndpoint) }
@@ -240,6 +253,8 @@ module litellm 'br/public:avm/res/app/container-app:0.23.1' = {
         env: [
           { name: 'LITELLM_MASTER_KEY', secretRef: 'litellm-master-key' }
           { name: 'DEV_LITELLM_KEY', secretRef: 'dev-litellm-key' }
+          { name: 'BUDGET_LITELLM_KEY', secretRef: 'budget-litellm-key' }
+          { name: 'BUDGET_USD', value: litellmTestBudgetUsd }
           { name: 'POSTGRES_PASSWORD', secretRef: 'postgres-password' }
         ]
       }
